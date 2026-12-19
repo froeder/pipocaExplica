@@ -1,0 +1,9 @@
+{% if omni.online %}
+<span class="badge badge-ok" title="Latência: {{ omni.latency_ms }} ms">
+  <span class="dot"></span>OmniRoute online ({{ omni.latency_ms }} ms)
+</span>
+{% else %}
+<span class="badge badge-warn" title="{{ omni.detail }}">
+  <span class="dot"></span>OmniRoute offline ({{ omni.detail }})
+</span>
+{% endif %}

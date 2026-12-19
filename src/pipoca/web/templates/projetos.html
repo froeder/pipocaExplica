@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Projetos — Pipoca Explica{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>Projetos</h1>
+  <a class="btn btn-primary" href="/projetos/novo">+ Nova ideia</a>
+</div>
+
+{% if projetos %}
+<div class="project-list">
+  {% for p in projetos %}
+  <a class="project-item" href="/projetos/{{ p.id }}">
+    <div>
+      <div class="project-title">{{ p.tema }}</div>
+      <div class="muted">
+        Tom: {{ p.tom }} · {{ p.duracao_alvo }}s
+        {% if p.fantasia %} · Fantasia: {{ p.fantasia }}{% endif %}
+        · {{ p.total_versoes }} versão(ões) de roteiro
+      </div>
+    </div>
+    <div>
+      <span class="badge {% if p.status == 'concluido' %}badge-ok{% elif p.status == 'erro' %}badge-err{% elif p.status == 'aguardando_aprovacao' %}badge-info{% else %}badge-warn{% endif %}">
+        <span class="dot"></span>{{ status_label(p.status) }}
+      </span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card">
+  <h2>Nenhum vídeo ainda</h2>
+  <p class="muted">Comece criando uma nova ideia para a Pipoca explicar.</p>
+  <a class="btn btn-primary" href="/projetos/novo">Criar primeira ideia</a>
+</div>
+{% endif %}
+{% endblock %}

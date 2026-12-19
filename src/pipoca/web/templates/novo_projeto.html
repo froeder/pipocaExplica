@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Nova ideia — Pipoca Explica{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>Nova ideia</h1>
+  <a class="btn btn-secondary" href="/">Voltar</a>
+</div>
+
+<div class="card">
+  {% if error %}
+  <div class="alert alert-err">{{ error }}</div>
+  {% endif %}
+  <form method="post" action="/projetos/novo">
+    <div class="field">
+      <label for="tema">Sobre o que a Pipoca vai explicar?</label>
+      <input id="tema" name="tema" type="text" required placeholder="Ex.: Por que o céu é azul?" autofocus>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="tom">Tom</label>
+        <select id="tom" name="tom">
+          {% for value, label in tons %}
+          <option value="{{ value }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="duracao_alvo">Duração alvo (segundos)</label>
+        <input id="duracao_alvo" name="duracao_alvo" type="number" min="30" max="60" value="45">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="fantasia">Fantasia da Pipoca (opcional)</label>
+      <select id="fantasia" name="fantasia">
+        {% for value, label in fantasias %}
+        <option value="{{ value }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <button class="btn btn-primary" type="submit">Criar projeto e enfileirar roteiro</button>
+  </form>
+</div>
+{% endblock %}

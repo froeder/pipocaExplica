@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pipoca-explica"
+version = "0.1.0"
+description = "Pipoca Explica - Gerador de Shorts explicativos animados"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn[standard]>=0.32.0,<1.0.0",
+    "jinja2>=3.1.4,<4.0.0",
+    "python-multipart>=0.0.12,<1.0.0",
+    "pydantic>=2.9.0,<3.0.0",
+    "httpx>=0.27.0,<1.0.0",
+]
+
+[project.optional-dependencies]
+ai = [
+    "openai>=1.55.0,<2.0.0",
+]
+render = [
+    "cairocffi>=1.7.1,<2.0.0",
+    "pillow>=10.4.0,<12.0.0",
+    "numpy>=2.0.0,<3.0.0",
+]
+dev = [
+    "pytest>=8.3.0,<9.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

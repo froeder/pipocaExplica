@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Configurações — Pipoca Explica{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>Configurações</h1>
+</div>
+
+{% if saved %}
+<div class="alert alert-ok">Configurações salvas com sucesso.</div>
+{% endif %}
+
+<div class="card">
+  <h2>Modelos do OmniRoute, voz e operação</h2>
+  <form method="post" action="/configuracoes">
+    <div class="grid-2">
+      <div class="field">
+        <label for="modelo_roteiro">Modelo de roteiro (MODELO_ROTEIRO)</label>
+        <input id="modelo_roteiro" name="modelo_roteiro" value="{{ config.modelo_roteiro }}">
+      </div>
+      <div class="field">
+        <label for="modelo_tts">Modelo de TTS (MODELO_TTS)</label>
+        <input id="modelo_tts" name="modelo_tts" value="{{ config.modelo_tts }}">
+      </div>
+      <div class="field">
+        <label for="voz_pipoca">Voz oficial da Pipoca (VOZ_PIPOCA)</label>
+        <input id="voz_pipoca" name="voz_pipoca" value="{{ config.voz_pipoca }}">
+      </div>
+      <div class="field">
+        <label for="modelo_transcricao">Modelo de transcrição (MODELO_TRANSCRICAO)</label>
+        <input id="modelo_transcricao" name="modelo_transcricao" value="{{ config.modelo_transcricao }}">
+      </div>
+      <div class="field">
+        <label for="modelo_imagem">Modelo de imagem (MODELO_IMAGEM)</label>
+        <input id="modelo_imagem" name="modelo_imagem" value="{{ config.modelo_imagem }}">
+      </div>
+      <div class="field">
+        <label for="trilha_padrao">Trilha sonora padrão</label>
+        <input id="trilha_padrao" name="trilha_padrao" value="{{ config.trilha_padrao }}">
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="render_janela_inicio">Janela de render — Início (HH:MM, opcional)</label>
+        <input id="render_janela_inicio" name="render_janela_inicio" placeholder="10:00" value="{{ config.render_janela_inicio }}">
+      </div>
+      <div class="field">
+        <label for="render_janela_fim">Janela de render — Fim (HH:MM, opcional)</label>
+        <input id="render_janela_fim" name="render_janela_fim" placeholder="22:00" value="{{ config.render_janela_fim }}">
+      </div>
+      <div class="field">
+        <label for="limpeza_dias">Limpeza automática após aprovação (dias)</label>
+        <input id="limpeza_dias" name="limpeza_dias" type="number" min="1" value="{{ config.limpeza_dias }}">
+      </div>
+      <div class="field">
+        <label>Cenas em paralelo (via ambiente)</label>
+        <input disabled value="{{ render_paralelo }} processo(s) (RENDER_PARALELO={{ render_paralelo_raw }})">
+      </div>
+    </div>
+
+    <button class="btn btn-primary" type="submit">Salvar configurações</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Últimas chamadas ao OmniRoute</h2>
+  {% if omni_logs %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Quando</th>
+          <th>Tarefa</th>
+          <th>Modelo</th>
+          <th>Status</th>
+          <th>Duração</th>
+          <th>Erro</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in omni_logs %}
+        <tr>
+          <td class="muted">{{ log.created_at }}</td>
+          <td>{{ log.tarefa }}</td>
+          <td>{{ log.modelo }}</td>
+          <td>
+            <span class="badge {% if log.sucesso %}badge-ok{% else %}badge-err{% endif %}">
+              <span class="dot"></span>{% if log.sucesso %}OK{% else %}Erro{% endif %}
+            </span>
+          </td>
+          <td>{{ log.duracao_ms }} ms</td>
+          <td class="muted">{{ log.erro_mensagem or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">Nenhuma chamada ao OmniRoute registrada ainda.</p>
+  {% endif %}
+</div>
+{% endblock %}

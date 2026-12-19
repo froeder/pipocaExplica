@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Pipoca Explica{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-icon"><span class="brand-screen">^^</span></span>
+        <span>Pipoca Explica</span>
+      </a>
+      <nav class="nav">
+        <a href="/" class="{% if active_nav == 'projetos' %}active{% endif %}">Projetos</a>
+        <a href="/projetos/novo" class="{% if active_nav == 'novo' %}active{% endif %}">Nova ideia</a>
+        <a href="/configuracoes" class="{% if active_nav == 'config' %}active{% endif %}">Configurações</a>
+        {% if auth_enabled %}
+        <form method="post" action="/logout" style="display:inline;margin:0;">
+          <button type="submit">Sair</button>
+        </form>
+        {% endif %}
+      </nav>
+      <div class="status-bar">
+        <div data-partial-url="/partials/omniroute-status" data-poll-ms="30000">
+          <span class="badge"><span class="dot"></span>OmniRoute…</span>
+        </div>
+        <span class="badge {% if worker_status.alive %}badge-ok{% else %}badge-warn{% endif %}">
+          <span class="dot"></span>Worker: {% if worker_status.alive %}ativo{% else %}aguardando{% endif %}
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+    <footer class="footer-meta">
+      <span>Pipoca Explica v{{ app_version }}</span>
+      <span>Uso de disco em data/: <strong>{{ disk_usage }}</strong></span>
+    </footer>
+  </main>
+
+  <script src="/static/panel.js" defer></script>
+</body>
+</html>

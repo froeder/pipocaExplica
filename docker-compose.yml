@@ -1,0 +1,69 @@
+x-common-env: &common-env
+  DATA_DIR: ${DATA_DIR:-/app/data}
+  PAINEL_SENHA: ${PAINEL_SENHA:-}
+  SESSION_SECRET: ${SESSION_SECRET:-}
+  OMNIROUTE_BASE_URL: ${OMNIROUTE_BASE_URL:-http://seu-servidor:PORTA/v1}
+  OMNIROUTE_API_KEY: ${OMNIROUTE_API_KEY:-}
+  OMNIROUTE_TIMEOUT: ${OMNIROUTE_TIMEOUT:-120}
+  OMNIROUTE_HEALTH_TIMEOUT: ${OMNIROUTE_HEALTH_TIMEOUT:-5}
+  OMNIROUTE_RETRY_INTERVAL: ${OMNIROUTE_RETRY_INTERVAL:-600}
+  MODELO_ROTEIRO: ${MODELO_ROTEIRO:-gpt-4o-mini}
+  MODELO_TTS: ${MODELO_TTS:-tts-1}
+  VOZ_PIPOCA: ${VOZ_PIPOCA:-nova}
+  MODELO_TRANSCRICAO: ${MODELO_TRANSCRICAO:-whisper-1}
+  MODELO_IMAGEM: ${MODELO_IMAGEM:-dall-e-3}
+  RENDER_PARALELO: ${RENDER_PARALELO:-auto}
+  RENDER_JANELA_INICIO: ${RENDER_JANELA_INICIO:-}
+  RENDER_JANELA_FIM: ${RENDER_JANELA_FIM:-}
+  LIMPEZA_DIAS: ${LIMPEZA_DIAS:-7}
+  TRILHA_PADRAO: ${TRILHA_PADRAO:-procedural}
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    mem_limit: 256m
+    environment: *common-env
+    ports:
+      - "${PORT:-8000}:8000"
+    volumes:
+      - pipoca_data:/app/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    # Sem limite de CPU: usa todos os núcleos livres com prioridade mínima (nice -n 19).
+    # Limite de memória: RENDER_PARALELO * 512m + 512m (ajuste WORKER_MEM_LIMIT no Coolify).
+    mem_limit: ${WORKER_MEM_LIMIT:-2048m}
+    command: ["nice", "-n", "19", "python", "-m", "pipoca.worker.runner"]
+    environment: *common-env
+    volumes:
+      - pipoca_data:/app/data
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "pipoca.worker.healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  pipoca_data:

@@ -1,0 +1,45 @@
+# Ambiente e segredos
+.env
+.env.*
+!.env.example
+
+# Dados gerados e banco SQLite
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Mídia gerada (áudios, vídeos, capas temporárias)
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.mp3
+*.wav
+*.ogg
+*.m4a
+*.aac
+!assets/musicas/*
+!assets/sfx/*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# Sistema / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

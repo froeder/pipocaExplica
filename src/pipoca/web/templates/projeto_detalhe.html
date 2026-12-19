@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ projeto.tema }} — Pipoca Explica{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ projeto.tema }}</h1>
+    <div class="muted">
+      Projeto #{{ projeto.id }} · Tom: {{ projeto.tom }} · {{ projeto.duracao_alvo }}s
+      {% if projeto.fantasia %} · Fantasia: {{ projeto.fantasia }}{% endif %}
+    </div>
+  </div>
+  <span class="badge {% if projeto.status == 'concluido' %}badge-ok{% elif projeto.status == 'erro' %}badge-err{% else %}badge-info{% endif %}">
+    <span class="dot"></span>{{ status_label(projeto.status) }}
+  </span>
+</div>
+
+<div class="card">
+  <h2>Roteiro (Aprovação obrigatória antes de voz e render)</h2>
+  {% if versoes %}
+  <p class="muted">{{ versoes|length }} versão(ões) registrada(s).</p>
+  {% else %}
+  <p class="muted">Nenhuma versão de roteiro gerada ainda. O roteirista automático via OmniRoute entra na Etapa 3.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Fila de etapas (Jobs)</h2>
+  {% if jobs %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Etapa</th>
+          <th>Status</th>
+          <th>Tentativas</th>
+          <th>Detalhes</th>
+          <th>Ação</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for j in jobs %}
+        <tr>
+          <td>{{ j.id }}</td>
+          <td>{{ j.tipo }}{% if j.cena_id %} (cena {{ j.cena_id }}){% endif %}</td>
+          <td>
+            <span class="badge {% if j.status == 'concluido' %}badge-ok{% elif j.status == 'erro' %}badge-err{% else %}badge-warn{% endif %}">
+              <span class="dot"></span>{{ status_label(j.status) }}
+            </span>
+          </td>
+          <td>{{ j.tentativas }}</td>
+          <td class="muted">{{ j.erro_mensagem or (j.duracao_ms ~ ' ms' if j.duracao_ms else '—') }}</td>
+          <td>
+            {% if j.status in ('erro', 'aguardando_omniroute', 'aguardando_janela') %}
+            <form method="post" action="/jobs/{{ j.id }}/retry" style="margin:0;">
+              <button class="btn btn-secondary btn-sm" type="submit">Tentar de novo</button>
+            </form>
+            {% else %}
+            <span class="muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">Nenhum job registrado para este projeto.</p>
+  {% endif %}
+</div>
+{% endblock %}
