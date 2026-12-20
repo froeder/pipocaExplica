@@ -6,18 +6,20 @@ import asyncio
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, Callable, get_args
 
 from pydantic import ValidationError
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from pipoca import __version__
+from pipoca.audio.tts import FRASE_TESTE_PADRAO, gerar_teste_voz
 from pipoca.config import Settings, get_settings
 from pipoca.db.database import Database, calcular_uso_disco_bytes, formatar_tamanho
+from pipoca.omniroute.client import OmniRouteClient, OmniRouteErro, OmniRouteIndisponivel
 from pipoca.omniroute.health import OmniRouteStatus, check_omniroute_sync
 from pipoca.schema import roteiro as sch
 from pipoca.schema.roteiro import Roteiro
@@ -27,6 +29,13 @@ from pipoca.web.auth import (
     create_session_token,
     is_authenticated,
     verify_password,
+)
+from pipoca.worker.producao import (
+    audio_cena_path,
+    carregar_meta_cena,
+    meta_cena_path,
+    video_cena_path,
+    video_final_path,
 )
 
 WEB_DIR = Path(__file__).resolve().parent
@@ -99,7 +108,10 @@ def _worker_status_summary(db: Database) -> dict[str, Any]:
         return {"alive": False, "last_seen": hb["updated_at"]}
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    client_factory: Callable[[Settings, Database], OmniRouteClient] = OmniRouteClient,
+) -> FastAPI:
     cfg = settings or get_settings()
     cfg.ensure_data_dirs()
     db = Database(cfg.db_path)
@@ -107,6 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Pipoca Explica", version=__version__)
     app.state.settings = cfg
     app.state.db = db
+    app.state.client_factory = client_factory
 
     templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
     templates.env.globals["status_label"] = lambda s: STATUS_LABELS.get(s, s)
@@ -276,6 +289,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             projeto=projeto,
             versoes=versoes,
             versao_atual=atual,
+            versao_aprovada=db.obter_versao_aprovada(projeto_id),
             roteiro=roteiro,
             jobs=db.listar_jobs_projeto(projeto_id),
             erro=erro,
@@ -323,6 +337,170 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             db.solicitar_novo_roteiro(projeto_id)
         return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
 
+    # --- Produção (Etapa 4: voz, transcrição, sincronia e render por cena) ---
+
+    def _ultimo_job(jobs: list[dict[str, Any]], tipo: str, cena_num: int | None = None) -> dict[str, Any] | None:
+        for j in jobs:
+            if j["tipo"] != tipo:
+                continue
+            if cena_num is not None and j.get("cena_id") != cena_num:
+                continue
+            return j
+        return None
+
+    def _montar_resumo_producao(projeto_id: int) -> dict[str, Any]:
+        versao_aprovada = db.obter_versao_aprovada(projeto_id)
+        roteiro = json.loads(versao_aprovada["conteudo_json"]) if versao_aprovada else None
+        jobs = db.listar_jobs_projeto(projeto_id, limit=100)
+        cenas_info: list[dict[str, Any]] = []
+        narracoes_prontas = 0
+        transcricoes_prontas = 0
+        renders_cena_prontos = 0
+
+        if roteiro:
+            for idx, c in enumerate(roteiro.get("cenas", [])):
+                cid = str(c["id"])
+                ap = audio_cena_path(cfg.data_dir, projeto_id, idx, cid)
+                mp = meta_cena_path(cfg.data_dir, projeto_id, idx, cid)
+                vp = video_cena_path(cfg.data_dir, projeto_id, idx, cid)
+                meta = carregar_meta_cena(mp)
+                tem_audio = ap.is_file() and ap.stat().st_size > 0
+                tem_video = vp.is_file() and vp.stat().st_size > 0
+                palavras = c.get("palavras_tempo") or []
+                tem_sinc = bool(palavras) or bool(meta.get("origem_sincronia"))
+
+                if tem_audio:
+                    narracoes_prontas += 1
+                if tem_sinc:
+                    transcricoes_prontas += 1
+                if tem_video:
+                    renders_cena_prontos += 1
+
+                cenas_info.append(
+                    {
+                        "idx": idx,
+                        "numero": idx + 1,
+                        "id": cid,
+                        "titulo_topo": c.get("titulo_topo", ""),
+                        "narracao": c.get("narracao", ""),
+                        "duracao_segundos": c.get("duracao_segundos", 0),
+                        "duracao_audio_s": meta.get("duracao_audio_s"),
+                        "cache_hit": meta.get("cache_hit"),
+                        "origem_sincronia": meta.get("origem_sincronia"),
+                        "total_palavras": len(palavras) or meta.get("total_palavras", 0),
+                        "tem_audio": tem_audio,
+                        "tem_video_cena": tem_video,
+                        "audio_url": f"/projetos/{projeto_id}/cenas/{idx}/audio",
+                        "job_narracao": _ultimo_job(jobs, "narracao", idx + 1),
+                        "job_transcricao": _ultimo_job(jobs, "transcricao", idx + 1),
+                        "job_render": _ultimo_job(jobs, "render", idx + 1),
+                    }
+                )
+
+        total_cenas = len(cenas_info)
+        vfinal = video_final_path(cfg.data_dir, projeto_id)
+        tem_video_final = vfinal.is_file() and vfinal.stat().st_size > 0
+        job_render_geral = _ultimo_job(jobs, "render")
+
+        total_passos = max(1, total_cenas * 2 + 2)
+        feitos = (1 if versao_aprovada else 0) + narracoes_prontas + transcricoes_prontas + (1 if tem_video_final else 0)
+        progresso_pct = min(100, int(round((feitos / total_passos) * 100)))
+
+        return {
+            "versao_aprovada": versao_aprovada,
+            "roteiro": roteiro,
+            "cenas_info": cenas_info,
+            "total_cenas": total_cenas,
+            "narracoes_prontas": narracoes_prontas,
+            "transcricoes_prontas": transcricoes_prontas,
+            "renders_cena_prontos": renders_cena_prontos,
+            "tem_video_final": tem_video_final,
+            "video_url": f"/projetos/{projeto_id}/video",
+            "job_render_geral": job_render_geral,
+            "jobs": jobs,
+            "tem_pendentes": db.tem_jobs_pendentes(projeto_id),
+            "progresso_pct": progresso_pct,
+        }
+
+    @app.get("/projetos/{projeto_id}/producao", response_class=HTMLResponse)
+    async def projeto_producao(request: Request, projeto_id: int) -> HTMLResponse:
+        projeto = db.obter_projeto(projeto_id)
+        ctx = _base_context(request, active_nav="projetos")
+        if not projeto:
+            return templates.TemplateResponse(request, "404.html", ctx, status_code=404)
+        ctx["projeto"] = projeto
+        ctx.update(_montar_resumo_producao(projeto_id))
+        return templates.TemplateResponse(request, "producao.html", ctx)
+
+    @app.post("/projetos/{projeto_id}/producao/iniciar")
+    async def producao_iniciar(projeto_id: int) -> RedirectResponse:
+        versao = db.obter_versao_aprovada(projeto_id)
+        if not versao:
+            return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
+        roteiro = json.loads(versao["conteudo_json"])
+        cenas_ids = [str(c["id"]) for c in roteiro.get("cenas", [])]
+        if cenas_ids:
+            db.enfileirar_producao(projeto_id, cenas_ids)
+        return RedirectResponse(url=f"/projetos/{projeto_id}/producao", status_code=303)
+
+    @app.post("/projetos/{projeto_id}/cenas/{cena_idx}/refazer-voz")
+    async def cena_refazer_voz(projeto_id: int, cena_idx: int) -> RedirectResponse:
+        versao = db.obter_versao_aprovada(projeto_id)
+        if not versao:
+            return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
+        cenas = json.loads(versao["conteudo_json"]).get("cenas", [])
+        if 0 <= cena_idx < len(cenas):
+            db.enfileirar_refazer_voz_cena(projeto_id, cena_idx, str(cenas[cena_idx]["id"]))
+        return RedirectResponse(url=f"/projetos/{projeto_id}/producao", status_code=303)
+
+    @app.post("/projetos/{projeto_id}/cenas/{cena_idx}/refazer-render")
+    async def cena_refazer_render(projeto_id: int, cena_idx: int) -> RedirectResponse:
+        versao = db.obter_versao_aprovada(projeto_id)
+        if not versao:
+            return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
+        cenas = json.loads(versao["conteudo_json"]).get("cenas", [])
+        if 0 <= cena_idx < len(cenas):
+            db.enfileirar_refazer_render_cena(projeto_id, cena_idx, str(cenas[cena_idx]["id"]))
+        return RedirectResponse(url=f"/projetos/{projeto_id}/producao", status_code=303)
+
+    @app.get("/projetos/{projeto_id}/cenas/{cena_idx}/audio")
+    async def servir_audio_cena(projeto_id: int, cena_idx: int):
+        versao = db.obter_versao_aprovada(projeto_id) or db.obter_versao_roteiro(projeto_id)
+        if not versao:
+            return JSONResponse({"detail": "Roteiro não encontrado"}, status_code=404)
+        cenas = json.loads(versao["conteudo_json"]).get("cenas", [])
+        if cena_idx < 0 or cena_idx >= len(cenas):
+            return JSONResponse({"detail": "Cena não encontrada"}, status_code=404)
+        ap = audio_cena_path(cfg.data_dir, projeto_id, cena_idx, str(cenas[cena_idx]["id"]))
+        if not ap.is_file():
+            return JSONResponse({"detail": "Áudio ainda não gerado"}, status_code=404)
+        return FileResponse(ap, media_type="audio/mpeg", filename=ap.name)
+
+    @app.get("/projetos/{projeto_id}/video")
+    async def servir_video_final(projeto_id: int):
+        vp = video_final_path(cfg.data_dir, projeto_id)
+        if not vp.is_file():
+            return JSONResponse({"detail": "Vídeo ainda não renderizado"}, status_code=404)
+        return FileResponse(vp, media_type="video/mp4", filename=f"pipoca_projeto_{projeto_id}.mp4")
+
+    @app.post("/api/tts-teste")
+    async def api_tts_teste(
+        texto: str = Form(""),
+        modelo_tts: str = Form(""),
+        voz_pipoca: str = Form(""),
+    ) -> Response:
+        runtime_cfg = db.obter_configuracoes(cfg)
+        modelo = modelo_tts.strip() or runtime_cfg.get("modelo_tts") or cfg.modelo_tts
+        voz = voz_pipoca.strip() or runtime_cfg.get("voz_pipoca") or cfg.voz_pipoca
+        client = app.state.client_factory(cfg, db)
+        try:
+            audio_bytes = await asyncio.to_thread(gerar_teste_voz, client, modelo, voz, texto)
+        except OmniRouteIndisponivel as exc:
+            return JSONResponse({"detail": f"OmniRoute indisponível: {exc}"}, status_code=503)
+        except OmniRouteErro as exc:
+            return JSONResponse({"detail": f"Erro no TTS: {exc}"}, status_code=400)
+        return Response(content=audio_bytes, media_type="audio/mpeg")
+
     @app.post("/jobs/{job_id}/retry")
     async def retry_job(request: Request, job_id: int) -> RedirectResponse:
         db.reenfileirar_job(job_id)
@@ -337,6 +515,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ctx["render_paralelo"] = cfg.render_paralelo
         ctx["render_paralelo_raw"] = cfg.render_paralelo_raw
         ctx["saved"] = saved == "1"
+        ctx["frase_teste_padrao"] = FRASE_TESTE_PADRAO
         return templates.TemplateResponse(request, "configuracoes.html", ctx)
 
     @app.post("/configuracoes")

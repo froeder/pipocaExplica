@@ -70,6 +70,10 @@ class Settings:
     def db_path(self) -> Path:
         return self.data_dir / "pipoca.db"
 
+    @property
+    def cache_tts_dir(self) -> Path:
+        return self.data_dir / "cache_tts"
+
     def ensure_data_dirs(self) -> None:
         for sub in ("", "projetos", "cache_tts", "tmp"):
             (self.data_dir / sub).mkdir(parents=True, exist_ok=True)

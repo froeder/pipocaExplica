@@ -63,6 +63,58 @@
 </div>
 
 <div class="card">
+  <h2>Testar voz da Pipoca</h2>
+  <p class="muted">Ouça uma frase curta com o modelo de TTS e a voz configurados acima antes de produzir um episódio.</p>
+  <div class="field">
+    <label for="tts_teste_texto">Frase de teste</label>
+    <input id="tts_teste_texto" value="{{ frase_teste_padrao }}">
+  </div>
+  <div class="tts-teste-bar">
+    <button class="btn btn-secondary" type="button" id="btn-tts-teste">Ouvir uma frase</button>
+    <span id="tts-teste-status" class="muted"></span>
+  </div>
+  <audio id="tts-teste-player" controls style="display:none; width:100%; margin-top:12px;"></audio>
+</div>
+
+<script>
+(function () {
+  var btn = document.getElementById("btn-tts-teste");
+  if (!btn) return;
+  var statusEl = document.getElementById("tts-teste-status");
+  var player = document.getElementById("tts-teste-player");
+  var lastUrl = null;
+  btn.addEventListener("click", async function () {
+    btn.disabled = true;
+    statusEl.textContent = "Gerando áudio de teste...";
+    try {
+      var form = new FormData();
+      form.append("texto", document.getElementById("tts_teste_texto").value);
+      form.append("modelo_tts", document.getElementById("modelo_tts").value);
+      form.append("voz_pipoca", document.getElementById("voz_pipoca").value);
+      var resp = await fetch("/api/tts-teste", { method: "POST", body: form });
+      if (!resp.ok) {
+        var err = {};
+        try { err = await resp.json(); } catch (_) {}
+        statusEl.textContent = err.detail || ("Falha ao testar voz (HTTP " + resp.status + ")");
+        return;
+      }
+      var blob = await resp.blob();
+      if (lastUrl) URL.revokeObjectURL(lastUrl);
+      lastUrl = URL.createObjectURL(blob);
+      player.src = lastUrl;
+      player.style.display = "block";
+      player.play().catch(function () {});
+      statusEl.textContent = "Pronto! Clique no player para ouvir novamente.";
+    } catch (e) {
+      statusEl.textContent = "Erro de rede ao chamar /api/tts-teste.";
+    } finally {
+      btn.disabled = false;
+    }
+  });
+})();
+</script>
+
+<div class="card">
   <h2>Últimas chamadas ao OmniRoute</h2>
   {% if omni_logs %}
   <div class="table-wrap">

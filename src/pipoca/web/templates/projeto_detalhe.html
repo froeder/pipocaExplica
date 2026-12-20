@@ -9,10 +9,28 @@
       {% if projeto.fantasia %} · Fantasia: {{ projeto.fantasia }}{% endif %}
     </div>
   </div>
-  <span class="badge {% if projeto.status == 'concluido' %}badge-ok{% elif projeto.status == 'erro' %}badge-err{% else %}badge-info{% endif %}">
-    <span class="dot"></span>{{ status_label(projeto.status) }}
-  </span>
+  <div class="header-actions">
+    <a class="btn btn-secondary" href="/projetos/{{ projeto.id }}/producao">Produção (voz e vídeo)</a>
+    <span class="badge {% if projeto.status == 'concluido' %}badge-ok{% elif projeto.status == 'erro' %}badge-err{% else %}badge-info{% endif %}">
+      <span class="dot"></span>{{ status_label(projeto.status) }}
+    </span>
+  </div>
 </div>
+
+{% if versao_aprovada %}
+<div class="card producao-cta">
+  <div>
+    <strong>Roteiro aprovado (v{{ versao_aprovada.versao }})!</strong>
+    <span class="muted">Pronto para gerar a voz da Pipoca, transcrever a legenda e renderizar o episódio.</span>
+  </div>
+  <div class="producao-cta-acoes">
+    <form method="post" action="/projetos/{{ projeto.id }}/producao/iniciar">
+      <button class="btn btn-primary" type="submit">Iniciar produção</button>
+    </form>
+    <a class="btn btn-secondary" href="/projetos/{{ projeto.id }}/producao">Abrir tela de Produção</a>
+  </div>
+</div>
+{% endif %}
 
 {% if erro %}<div class="card"><p class="badge badge-err">{{ erro }}</p></div>{% endif %}
 

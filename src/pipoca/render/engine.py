@@ -29,7 +29,7 @@ from pipoca.render.primitivas import (
     desenhar_zonas_seguras,
 )
 from pipoca.render.transicoes import aplicar_transicao
-from pipoca.schema.roteiro import Cena, Fantasia, PlanoCamera, Roteiro, TransicaoTipo
+from pipoca.schema.roteiro import Cena, Fantasia, PalavraTempo, PlanoCamera, Roteiro, TransicaoTipo
 
 WIDTH = 1080
 HEIGHT = 1920
@@ -160,6 +160,39 @@ def _calcular_camera(
     return (1.0 + 0.025 * eu, WIDTH * 0.5, HEIGHT * 0.5, math.sin(t * 0.6) * 18.0)
 
 
+def _abertura_boca_no_instante(
+    t: float,
+    envelope: list[float] | None,
+    palavras_tempo: list[PalavraTempo],
+    fps: int = FPS,
+) -> float | None:
+    """Calcula a abertura real da boca (0..1) a partir do envelope de áudio ou dos tempos de palavra."""
+    if envelope:
+        pos = t * fps
+        idx0 = int(pos)
+        if idx0 >= len(envelope):
+            return 0.0
+        idx1 = min(len(envelope) - 1, idx0 + 1)
+        frac = pos - idx0
+        amp = lerp(envelope[idx0], envelope[idx1], frac)
+        if amp <= 0.06:
+            return 0.0
+        modulacao = 0.85 + 0.15 * math.sin(t * 22.0)
+        return clamp(amp * modulacao, 0.0, 1.0)
+
+    if palavras_tempo:
+        for item in palavras_tempo:
+            if item.inicio <= t <= item.fim:
+                dur_p = max(0.03, item.fim - item.inicio)
+                u = clamp((t - item.inicio) / dur_p)
+                return clamp(0.18 + 0.78 * math.sin(math.pi * u), 0.1, 1.0)
+            if item.inicio > t:
+                break
+        return 0.0
+
+    return None
+
+
 def desenhar_quadro_cena(
     ctx: cairo.Context,
     cena: Cena,
@@ -168,6 +201,7 @@ def desenhar_quadro_cena(
     transicao_entrada: TransicaoTipo = "corte",
     duracao_entrada: float = 0.0,
     mostrar_zonas_seguras: bool = False,
+    envelope_boca: list[float] | None = None,
 ) -> None:
     """Desenha um quadro completo (1080x1920) de uma cena no instante t."""
     dur = cena.duracao_segundos
@@ -201,6 +235,7 @@ def desenhar_quadro_cena(
         desenhar_objeto(ctx, obj, t)
 
     # Mascote Pipoca (faixa 1150..1900, pés em y=1715 para ficar acima dos 180px inferiores)
+    boca_real = _abertura_boca_no_instante(t, envelope_boca, cena.palavras_tempo)
     pose = calcular_pose_pipoca(
         t=t,
         duracao_cena=dur,
@@ -209,7 +244,8 @@ def desenhar_quadro_cena(
         expressao_base=cena.expressao,
         fantasia=fantasia,
         acoes=cena.acoes_pipoca,
-        falando=True,
+        falando=True if boca_real is None else (boca_real > 0.05),
+        abertura_boca_override=boca_real,
     )
     hand_x, hand_y = desenhar_pipoca(ctx, pose)
 
@@ -266,6 +302,7 @@ def _renderizar_cena_worker(
     duracao_entrada: float,
     saida_cena_str: str,
     mostrar_zonas_seguras: bool,
+    envelope_boca: list[float] | None = None,
 ) -> MetricasCena:
     """Renderiza uma única cena escrevendo quadros BGRA direto no stdin do ffmpeg."""
     # Baixa prioridade do worker em Linux
@@ -277,6 +314,7 @@ def _renderizar_cena_worker(
 
     cena = Cena.model_validate(cena_dict)
     saida_final = Path(saida_cena_str)
+    saida_final.parent.mkdir(parents=True, exist_ok=True)
     saida_tmp = saida_final.with_suffix(".tmp.mp4")
 
     total_quadros = max(1, int(round(cena.duracao_segundos * FPS)))
@@ -333,6 +371,7 @@ def _renderizar_cena_worker(
                 transicao_entrada=transicao_entrada,
                 duracao_entrada=duracao_entrada,
                 mostrar_zonas_seguras=mostrar_zonas_seguras,
+                envelope_boca=envelope_boca,
             )
             proc.stdin.write(surface_bytes(surface))
         proc.stdin.close()
@@ -363,7 +402,7 @@ def _renderizar_cena_worker(
     )
 
 
-def _concatenar_cenas_com_audio(
+def concatenar_cenas_com_audio(
     arquivos_cenas: list[Path],
     saida_final: Path,
     audio_path: Path | None = None,
@@ -430,6 +469,38 @@ def _concatenar_cenas_com_audio(
             saida_tmp.unlink(missing_ok=True)
 
 
+_concatenar_cenas_com_audio = concatenar_cenas_com_audio
+
+
+def renderizar_cena_unica(
+    roteiro: Roteiro,
+    cena_idx: int,
+    saida_cena_mp4: str | Path,
+    envelope_boca: list[float] | None = None,
+    mostrar_zonas_seguras: bool = False,
+) -> MetricasCena:
+    """Renderiza apenas uma cena do roteiro (usado para refazer só uma cena sem re-renderizar o resto)."""
+    if cena_idx < 0 or cena_idx >= len(roteiro.cenas):
+        raise IndexError(f"Índice de cena inválido: {cena_idx}")
+    cena = roteiro.cenas[cena_idx]
+    if cena_idx > 0:
+        prev = roteiro.cenas[cena_idx - 1]
+        t_ent: TransicaoTipo = prev.transicao_saida
+        d_ent = prev.duracao_transicao * 0.55 if t_ent != "corte" else 0.0
+    else:
+        t_ent = "corte"
+        d_ent = 0.0
+    return _renderizar_cena_worker(
+        cena.model_dump(),
+        roteiro.fantasia_da_cena(cena),
+        t_ent,
+        d_ent,
+        str(Path(saida_cena_mp4).resolve()),
+        mostrar_zonas_seguras,
+        envelope_boca,
+    )
+
+
 def renderizar_previews(
     roteiro: Roteiro,
     output_dir: str | Path,
@@ -478,6 +549,8 @@ def renderizar_roteiro(
     mostrar_zonas_seguras: bool = False,
     audio_path: str | Path | None = None,
     tmp_dir: str | Path | None = None,
+    envelopes_por_cena: dict[str, list[float]] | None = None,
+    cenas_dir: str | Path | None = None,
 ) -> MetricasRender:
     """Renderiza um Roteiro completo em MP4 (1080x1920, 30 fps, H.264, AAC) com métricas reais."""
     saida_final = Path(saida_mp4).resolve()
@@ -486,11 +559,16 @@ def renderizar_roteiro(
     t_global = time.perf_counter()
     workers = max(1, min(paralelo, len(roteiro.cenas)))
 
-    owned_tmp = tmp_dir is None
-    work_dir = Path(tempfile.mkdtemp(prefix="pipoca_render_")) if owned_tmp else Path(tmp_dir)
+    if cenas_dir is not None:
+        owned_tmp = False
+        work_dir = Path(cenas_dir)
+    else:
+        owned_tmp = tmp_dir is None
+        work_dir = Path(tempfile.mkdtemp(prefix="pipoca_render_")) if owned_tmp else Path(tmp_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    tarefas: list[tuple[int, dict[str, Any], Fantasia, TransicaoTipo, float, str]] = []
+    envelopes = envelopes_por_cena or {}
+    tarefas: list[tuple[int, dict[str, Any], Fantasia, TransicaoTipo, float, str, list[float] | None]] = []
     for idx, cena in enumerate(roteiro.cenas):
         if idx > 0:
             prev = roteiro.cenas[idx - 1]
@@ -508,15 +586,16 @@ def renderizar_roteiro(
                 t_ent,
                 d_ent,
                 str(cena_mp4),
+                envelopes.get(cena.id),
             )
         )
 
     metricas_por_idx: dict[int, MetricasCena] = {}
     try:
         if workers == 1:
-            for idx, c_dict, fant, t_ent, d_ent, c_out in tarefas:
+            for idx, c_dict, fant, t_ent, d_ent, c_out, env_boca in tarefas:
                 metricas_por_idx[idx] = _renderizar_cena_worker(
-                    c_dict, fant, t_ent, d_ent, c_out, mostrar_zonas_seguras
+                    c_dict, fant, t_ent, d_ent, c_out, mostrar_zonas_seguras, env_boca
                 )
         else:
             with ProcessPoolExecutor(max_workers=workers) as pool:
@@ -529,15 +608,16 @@ def renderizar_roteiro(
                         d_ent,
                         c_out,
                         mostrar_zonas_seguras,
+                        env_boca,
                     ): idx
-                    for idx, c_dict, fant, t_ent, d_ent, c_out in tarefas
+                    for idx, c_dict, fant, t_ent, d_ent, c_out, env_boca in tarefas
                 }
                 for fut in as_completed(fut_map):
                     idx = fut_map[fut]
                     metricas_por_idx[idx] = fut.result()
 
         arquivos_ordenados = [Path(t[5]) for t in tarefas]
-        _concatenar_cenas_com_audio(
+        concatenar_cenas_com_audio(
             arquivos_ordenados,
             saida_final,
             audio_path=Path(audio_path) if audio_path else None,

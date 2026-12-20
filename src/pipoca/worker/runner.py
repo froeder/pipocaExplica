@@ -16,6 +16,7 @@ from pipoca.omniroute.client import OmniRouteClient, OmniRouteIndisponivel
 from pipoca.omniroute.health import OmniRouteStatus, check_omniroute_sync
 from pipoca.omniroute.scriptwriter import gerar_roteiro
 from pipoca.worker.cleanup import limpar_intermediarios_expirados
+from pipoca.worker.producao import executar_narracao, executar_render, executar_transcricao
 
 logging.basicConfig(
     level=logging.INFO,
@@ -98,8 +99,14 @@ def process_one_job(
     try:
         if tipo == "roteiro":
             executar_roteiro(db, settings, job, runtime_cfg, client_factory)
+        elif tipo == "narracao":
+            executar_narracao(db, settings, job, runtime_cfg, client_factory)
+        elif tipo == "transcricao":
+            executar_transcricao(db, settings, job, runtime_cfg, client_factory)
+        elif tipo == "render":
+            executar_render(db, settings, job, runtime_cfg)
         else:
-            # Demais etapas serão plugadas nas Etapas 4–5.
+            # Demais etapas (capa/publicacao) serão plugadas na Etapa 5.
             raise NotImplementedError(f"Executor da etapa '{tipo}' ainda não implementado.")
     except OmniRouteIndisponivel as exc:
         logger.info("Job #%s (%s) adiado: %s", job_id, tipo, exc)
@@ -109,11 +116,13 @@ def process_one_job(
         duracao_ms = int((time.perf_counter() - start) * 1000)
         logger.warning("Job #%s (%s, projeto #%s) falhou: %s", job_id, tipo, projeto_id, exc)
         db.falhar_job(job_id, str(exc), duracao_ms=duracao_ms)
-        if tipo == "roteiro":
+        if tipo in ("roteiro", "narracao", "transcricao", "render"):
             db.atualizar_status_projeto(projeto_id, "erro")
         return "erro"
 
     db.concluir_job(job_id, int((time.perf_counter() - start) * 1000))
+    if tipo == "render" and not db.tem_jobs_pendentes(projeto_id):
+        db.atualizar_status_projeto(projeto_id, "concluido")
     return "concluido"
 
 

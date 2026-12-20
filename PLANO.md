@@ -68,7 +68,7 @@ Painel web + worker em background para gerar vídeos curtos verticais (**1080×1
 
 ---
 
-### [ ] Etapa 4 — Voz, Transcrição e Sincronia
+### [x] Etapa 4 — Voz, Transcrição e Sincronia (Concluída)
 
 - TTS por cena via `/v1/audio/speech` com cache por hash do texto e botão de teste rápido de voz ("ouvir a Pipoca dizendo uma frase") nas Configurações.
 - Transcrição via `/v1/audio/transcriptions` para tempos palavra por palavra + fallback por amplitude do áudio dividindo o tempo pelas palavras.

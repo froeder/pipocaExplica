@@ -92,6 +92,7 @@ def calcular_pose_pipoca(
     acoes: list[AcaoPipoca],
     falando: bool = True,
     escala_base: float = 1.0,
+    abertura_boca_override: float | None = None,
 ) -> PipocaPose:
     """Computa a pose animada da Pipoca combinando idle + ações da cena."""
     # Respiração idle suave com squash & stretch sutil
@@ -102,12 +103,17 @@ def calcular_pose_pipoca(
     blink_cycle = t % 3.4
     piscando = 3.18 < blink_cycle < 3.31
 
-    # Fala procedural (na Etapa 4 será sincronizada com amplitude/transcrição real)
-    if falando:
+    # Fala sincronizada com amplitude/transcrição real quando disponível; senão procedural
+    if abertura_boca_override is not None:
+        abertura_boca = clamp(abertura_boca_override, 0.0, 1.0)
+        esta_falando = abertura_boca > 0.05
+    elif falando:
         mouth_wave = 0.5 + 0.5 * math.sin(t * 17.5) * math.cos(t * 7.3)
         abertura_boca = clamp(mouth_wave * 0.85, 0.05, 1.0)
+        esta_falando = True
     else:
         abertura_boca = 0.0
+        esta_falando = False
 
     pose = PipocaPose(
         x=base_x,
@@ -123,7 +129,7 @@ def calcular_pose_pipoca(
         piscando=piscando,
         antenna_sway=math.sin(t * 3.1 - 0.5) * 0.08,
         left_arm_mode="down",
-        right_arm_mode="explain" if falando else "down",
+        right_arm_mode="explain" if esta_falando else "down",
         arm_phase=t * 3.5,
     )
 

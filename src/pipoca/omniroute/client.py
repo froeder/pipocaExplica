@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from pathlib import Path
 from typing import Any, Callable
 
 from pipoca.config import Settings
@@ -130,3 +131,83 @@ class OmniRouteClient:
             return resp.choices[0].message.content or ""
         except (AttributeError, IndexError) as exc:
             raise OmniRouteErro("Resposta do OmniRoute sem conteúdo.") from exc
+
+    def tts(
+        self,
+        texto: str,
+        modelo: str,
+        voz: str,
+        projeto_id: int | None = None,
+        formato: str = "mp3",
+    ) -> bytes:
+        resp = self._executar(
+            "narracao",
+            modelo,
+            "/v1/audio/speech",
+            projeto_id,
+            lambda: self.sdk.audio.speech.create(
+                model=modelo,
+                voice=voz,
+                input=texto,
+                response_format=formato,
+            ),
+        )
+        if isinstance(resp, (bytes, bytearray)):
+            dados = bytes(resp)
+        elif hasattr(resp, "read"):
+            dados = resp.read()
+        elif hasattr(resp, "content"):
+            dados = bytes(resp.content)
+        else:
+            raise OmniRouteErro("Resposta de TTS em formato inesperado.")
+        if not dados:
+            raise OmniRouteErro("Resposta de TTS vazia.")
+        return dados
+
+    def transcrever(
+        self,
+        audio_path: Path | str,
+        modelo: str,
+        projeto_id: int | None = None,
+        idioma: str = "pt",
+    ) -> dict[str, Any]:
+        caminho = Path(audio_path)
+
+        def _chamar():
+            with caminho.open("rb") as f:
+                return self.sdk.audio.transcriptions.create(
+                    model=modelo,
+                    file=f,
+                    response_format="verbose_json",
+                    timestamp_granularities=["word"],
+                    language=idioma,
+                )
+
+        resp = self._executar(
+            "transcricao",
+            modelo,
+            "/v1/audio/transcriptions",
+            projeto_id,
+            _chamar,
+        )
+        if isinstance(resp, dict):
+            return resp
+        if hasattr(resp, "model_dump"):
+            return resp.model_dump()
+        words_raw = getattr(resp, "words", None) or []
+        words = []
+        for w in words_raw:
+            if isinstance(w, dict):
+                words.append(w)
+            else:
+                words.append(
+                    {
+                        "word": getattr(w, "word", ""),
+                        "start": getattr(w, "start", 0.0),
+                        "end": getattr(w, "end", 0.0),
+                    }
+                )
+        return {
+            "text": getattr(resp, "text", "") or "",
+            "words": words,
+        }

@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}Produção — {{ projeto.tema }} — Pipoca Explica{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Produção · {{ projeto.tema }}</h1>
+    <div class="muted">
+      Projeto #{{ projeto.id }} ·
+      <a href="/projetos/{{ projeto.id }}">← Voltar ao Roteiro</a>
+    </div>
+  </div>
+  <div class="header-actions">
+    <span class="badge {% if projeto.status == 'concluido' %}badge-ok{% elif projeto.status == 'erro' %}badge-err{% else %}badge-info{% endif %}">
+      <span class="dot"></span>{{ status_label(projeto.status) }}
+    </span>
+  </div>
+</div>
+
+{% if not versao_aprovada %}
+<div class="card">
+  <h2>Aguardando aprovação do roteiro</h2>
+  <p class="muted">Aprove uma versão do roteiro antes de gerar a voz da Pipoca e renderizar o vídeo.</p>
+  <a class="btn btn-primary" href="/projetos/{{ projeto.id }}">Ir para o roteiro</a>
+</div>
+{% else %}
+
+<div class="card">
+  <div class="producao-topo">
+    <div>
+      <h2>Progresso da produção</h2>
+      <p class="muted">
+        Roteiro v{{ versao_aprovada.versao }} aprovado · {{ progresso_pct }}% concluído
+        {% if tem_pendentes %} · <span class="badge badge-info"><span class="dot"></span>Worker processando</span>{% endif %}
+      </p>
+    </div>
+    <form method="post" action="/projetos/{{ projeto.id }}/producao/iniciar">
+      <button class="btn btn-primary" type="submit">
+        {% if narracoes_prontas > 0 or tem_video_final %}Refazer produção completa{% else %}Iniciar produção{% endif %}
+      </button>
+    </form>
+  </div>
+
+  <div class="progress-track" aria-label="Progresso geral">
+    <div class="progress-fill" style="width: {{ progresso_pct }}%;"></div>
+  </div>
+
+  <div class="steps-grid">
+    <div class="step-box step-done">
+      <div class="step-title">1. Roteiro</div>
+      <div class="step-meta">Aprovado (v{{ versao_aprovada.versao }})</div>
+    </div>
+    <div class="step-box {% if narracoes_prontas == total_cenas and total_cenas > 0 %}step-done{% elif narracoes_prontas > 0 %}step-active{% endif %}">
+      <div class="step-title">2. Narração (TTS)</div>
+      <div class="step-meta">{{ narracoes_prontas }} / {{ total_cenas }} cenas</div>
+    </div>
+    <div class="step-box {% if transcricoes_prontas == total_cenas and total_cenas > 0 %}step-done{% elif transcricoes_prontas > 0 %}step-active{% endif %}">
+      <div class="step-title">3. Transcrição &amp; Sincronia</div>
+      <div class="step-meta">{{ transcricoes_prontas }} / {{ total_cenas }} cenas</div>
+    </div>
+    <div class="step-box {% if tem_video_final %}step-done{% elif job_render_geral and job_render_geral.status == 'executando' %}step-active{% endif %}">
+      <div class="step-title">4. Render final</div>
+      <div class="step-meta">
+        {% if tem_video_final %}Vídeo pronto{% elif job_render_geral %}{{ status_label(job_render_geral.status) }}{% else %}Aguardando{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if tem_video_final %}
+<div class="card">
+  <div class="producao-topo">
+    <h2>Vídeo final (com voz e legenda sincronizada)</h2>
+    <a class="btn btn-secondary" href="{{ video_url }}" download>Baixar MP4</a>
+  </div>
+  <video class="video-preview" controls playsinline src="{{ video_url }}"></video>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Cenas ({{ total_cenas }}) — voz, sincronia e render individual</h2>
+  <p class="muted">Ouça o áudio de cada cena. Se algo soar estranho ou mudar no visual, refaça só a voz ou só o render daquela cena.</p>
+
+  <div class="cenas-producao-list">
+    {% for c in cenas_info %}
+    <div class="cena-prod-card">
+      <div class="cena-prod-head">
+        <div>
+          <strong>Cena {{ c.numero }} · {{ c.titulo_topo or c.id }}</strong>
+          <span class="muted">({{ '%.1f'|format(c.duracao_segundos) }}s)</span>
+        </div>
+        <div class="cena-prod-badges">
+          {% if c.cache_hit %}
+          <span class="badge badge-info"><span class="dot"></span>Cache TTS</span>
+          {% endif %}
+          {% if c.origem_sincronia == 'transcricao' %}
+          <span class="badge badge-ok"><span class="dot"></span>Transcrição ({{ c.total_palavras }} palavras)</span>
+          {% elif c.origem_sincronia == 'amplitude_fallback' %}
+          <span class="badge badge-warn"><span class="dot"></span>Fallback amplitude ({{ c.total_palavras }} palavras)</span>
+          {% endif %}
+          {% if c.tem_video_cena %}
+          <span class="badge badge-ok"><span class="dot"></span>Cena renderizada</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <p class="cena-narracao">{{ c.narracao }}</p>
+
+      {% if c.tem_audio %}
+      <audio class="cena-audio" controls preload="none" src="{{ c.audio_url }}"></audio>
+      {% else %}
+      <p class="muted">
+        Áudio ainda não gerado
+        {% if c.job_narracao %} · status: {{ status_label(c.job_narracao.status) }}{% endif %}
+      </p>
+      {% endif %}
+
+      <div class="cena-prod-acoes">
+        <form method="post" action="/projetos/{{ projeto.id }}/cenas/{{ c.idx }}/refazer-voz">
+          <button class="btn btn-secondary" type="submit">Refazer voz desta cena</button>
+        </form>
+        <form method="post" action="/projetos/{{ projeto.id }}/cenas/{{ c.idx }}/refazer-render">
+          <button class="btn btn-secondary" type="submit" {{ 'disabled' if not c.tem_audio }}>Refazer render desta cena</button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+{% endif %}
+
+<div class="card">
+  <h2>Jobs de produção</h2>
+  {% if jobs %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>#</th><th>Etapa</th><th>Cena</th><th>Status</th><th>Tentativas</th><th>Erro / Ação</th></tr>
+      </thead>
+      <tbody>
+        {% for j in jobs %}
+        <tr>
+          <td>{{ j.id }}</td>
+          <td>{{ j.tipo }}</td>
+          <td>{{ j.cena_id if j.cena_id else '—' }}</td>
+          <td>
+            <span class="badge {% if j.status == 'concluido' %}badge-ok{% elif j.status == 'erro' %}badge-err{% elif j.status == 'aguardando_omniroute' %}badge-warn{% else %}badge-info{% endif %}">
+              <span class="dot"></span>{{ status_label(j.status) }}
+            </span>
+          </td>
+          <td>{{ j.tentativas }}</td>
+          <td class="muted">
+            {{ j.erro_mensagem or '—' }}
+            {% if j.status in ('erro', 'aguardando_omniroute') %}
+            <form method="post" action="/jobs/{{ j.id }}/retry" style="display:inline;">
+              <input type="hidden" name="next" value="/projetos/{{ projeto.id }}/producao">
+              <button class="btn btn-secondary" type="submit">Tentar de novo</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">Nenhum job registrado para este projeto.</p>
+  {% endif %}
+</div>
+{% endblock %}

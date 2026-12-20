@@ -292,6 +292,28 @@ class Database:
                 ).fetchone()
             return dict(row) if row else None
 
+    def obter_versao_aprovada(self, projeto_id: int) -> dict[str, Any] | None:
+        """Retorna a versão aprovada do roteiro ou None se ainda não houver aprovação."""
+        with self.session() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM roteiro_versoes
+                WHERE projeto_id = ? AND aprovado = 1
+                ORDER BY versao DESC
+                LIMIT 1
+                """,
+                (projeto_id,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def atualizar_conteudo_versao_roteiro(self, versao_id: int, conteudo: dict[str, Any]) -> None:
+        """Atualiza o JSON de uma versão existente (ex.: durações reais e palavras_tempo da produção)."""
+        with self.session(write=True) as conn:
+            conn.execute(
+                "UPDATE roteiro_versoes SET conteudo_json = ? WHERE id = ?",
+                (json.dumps(conteudo, ensure_ascii=False), versao_id),
+            )
+
     def aprovar_versao_roteiro(self, projeto_id: int, versao: int) -> bool:
         with self.session(write=True) as conn:
             existe = conn.execute(
@@ -356,7 +378,92 @@ class Database:
             row = conn.execute("SELECT * FROM jobs WHERE id = ?", (int(cur.lastrowid),)).fetchone()
             return dict(row)
 
-    def listar_jobs_projeto(self, projeto_id: int, limit: int = 30) -> list[dict[str, Any]]:
+    def enfileirar_producao(self, projeto_id: int, cenas_ids: list[str]) -> list[dict[str, Any]]:
+        """Enfileira narração + transcrição por cena e render final do projeto."""
+        criados: list[dict[str, Any]] = []
+        for idx, cid in enumerate(cenas_ids):
+            criados.append(
+                self.enfileirar_job(
+                    projeto_id,
+                    "narracao",
+                    cena_id=idx + 1,
+                    payload={"cena_idx": idx, "cena_str_id": cid, "forcar": False},
+                )
+            )
+        for idx, cid in enumerate(cenas_ids):
+            criados.append(
+                self.enfileirar_job(
+                    projeto_id,
+                    "transcricao",
+                    cena_id=idx + 1,
+                    payload={"cena_idx": idx, "cena_str_id": cid},
+                )
+            )
+        criados.append(
+            self.enfileirar_job(
+                projeto_id,
+                "render",
+                cena_id=None,
+                payload={"modo": "completo"},
+            )
+        )
+        self.atualizar_status_projeto(projeto_id, "produzindo")
+        return criados
+
+    def enfileirar_refazer_voz_cena(
+        self, projeto_id: int, cena_idx: int, cena_str_id: str
+    ) -> list[dict[str, Any]]:
+        """Enfileira nova narração (sem cache), nova transcrição e re-render apenas de uma cena."""
+        criados = [
+            self.enfileirar_job(
+                projeto_id,
+                "narracao",
+                cena_id=cena_idx + 1,
+                payload={"cena_idx": cena_idx, "cena_str_id": cena_str_id, "forcar": True},
+            ),
+            self.enfileirar_job(
+                projeto_id,
+                "transcricao",
+                cena_id=cena_idx + 1,
+                payload={"cena_idx": cena_idx, "cena_str_id": cena_str_id},
+            ),
+            self.enfileirar_job(
+                projeto_id,
+                "render",
+                cena_id=cena_idx + 1,
+                payload={"modo": "cena", "cena_idx": cena_idx, "cena_str_id": cena_str_id},
+            ),
+        ]
+        self.atualizar_status_projeto(projeto_id, "produzindo")
+        return criados
+
+    def enfileirar_refazer_render_cena(
+        self, projeto_id: int, cena_idx: int, cena_str_id: str
+    ) -> dict[str, Any]:
+        """Enfileira re-render apenas de uma cena e re-concatenação do vídeo final."""
+        job = self.enfileirar_job(
+            projeto_id,
+            "render",
+            cena_id=cena_idx + 1,
+            payload={"modo": "cena", "cena_idx": cena_idx, "cena_str_id": cena_str_id},
+        )
+        self.atualizar_status_projeto(projeto_id, "produzindo")
+        return job
+
+    def tem_jobs_pendentes(self, projeto_id: int) -> bool:
+        with self.session() as conn:
+            row = conn.execute(
+                """
+                SELECT 1 FROM jobs
+                WHERE projeto_id = ?
+                  AND status IN ('na_fila', 'em_andamento', 'aguardando_omniroute', 'aguardando_janela')
+                LIMIT 1
+                """,
+                (projeto_id,),
+            ).fetchone()
+            return row is not None
+
+    def listar_jobs_projeto(self, projeto_id: int, limit: int = 50) -> list[dict[str, Any]]:
         with self.session() as conn:
             rows = conn.execute(
                 """
@@ -493,13 +600,22 @@ class Database:
                 (job_id,),
             )
             if cur.rowcount > 0:
+                now = utc_now_iso()
                 conn.execute(
                     """
                     UPDATE projetos SET status = 'gerando_roteiro', updated_at = ?
                     WHERE status = 'erro'
                       AND id = (SELECT projeto_id FROM jobs WHERE id = ? AND tipo = 'roteiro')
                     """,
-                    (utc_now_iso(), job_id),
+                    (now, job_id),
+                )
+                conn.execute(
+                    """
+                    UPDATE projetos SET status = 'produzindo', updated_at = ?
+                    WHERE status = 'erro'
+                      AND id = (SELECT projeto_id FROM jobs WHERE id = ? AND tipo IN ('narracao', 'transcricao', 'render'))
+                    """,
+                    (now, job_id),
                 )
             return cur.rowcount > 0
 
