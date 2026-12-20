@@ -410,6 +410,64 @@ def _obj_escudo_runas(ctx: cairo.Context, t: float, cor: str | None) -> None:
     ctx.restore()
 
 
+def _obj_calculadora(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    ctx.set_source_rgb(*hex_to_rgb("#30384D"))
+    rounded_rect(ctx, -72.0, -88.0, 144.0, 176.0, 18.0)
+    ctx.fill()
+    ctx.set_source_rgb(*hex_to_rgb(cor or COR_CIANO))
+    rounded_rect(ctx, -52.0, -68.0, 104.0, 34.0, 7.0)
+    ctx.fill()
+    ctx.set_source_rgb(*hex_to_rgb("#1A1E2B"))
+    for row in range(3):
+        for col in range(3):
+            cx = -42.0 + col * 42.0
+            cy = -12.0 + row * 34.0
+            ctx.arc(cx, cy, 10.0 + 1.5 * math.sin(t * 4.0 + row + col), 0.0, math.tau)
+            ctx.fill()
+    ctx.restore()
+
+
+def _obj_globo(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    ctx.rotate(math.sin(t * 1.8) * 0.08)
+    ctx.set_source_rgb(*hex_to_rgb(cor or "#55C6A9"))
+    ctx.arc(0.0, 0.0, 82.0, 0.0, math.tau)
+    ctx.fill()
+    ctx.set_source_rgb(*hex_to_rgb("#F5C542"))
+    ctx.set_line_width(8.0)
+    ctx.arc(0.0, 0.0, 82.0, -math.pi * 0.75, math.pi * 0.75)
+    ctx.stroke()
+    ctx.set_source_rgba(1.0, 1.0, 1.0, 0.55)
+    ctx.set_line_width(5.0)
+    ctx.move_to(-82.0, 0.0)
+    ctx.curve_to(-28.0, -42.0, 28.0, 42.0, 82.0, 0.0)
+    ctx.stroke()
+    ctx.restore()
+
+
+def _obj_grafico(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    ctx.set_source_rgba(*hex_to_rgba("#0B0D12", 0.72))
+    rounded_rect(ctx, -110.0, -82.0, 220.0, 164.0, 16.0)
+    ctx.fill()
+    ctx.set_source_rgb(*hex_to_rgb(COR_BRANCO))
+    ctx.set_line_width(5.0)
+    ctx.move_to(-82.0, 50.0)
+    ctx.line_to(-82.0, -52.0)
+    ctx.move_to(-82.0, 50.0)
+    ctx.line_to(82.0, 50.0)
+    ctx.stroke()
+    ctx.set_source_rgb(*hex_to_rgb(cor or COR_CIANO))
+    ctx.set_line_width(9.0)
+    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+    ctx.move_to(-68.0, 30.0)
+    ctx.curve_to(-35.0, 18.0, -18.0, -34.0, 12.0, -4.0)
+    ctx.curve_to(38.0, 18.0, 54.0, -38.0, 68.0, -48.0)
+    ctx.stroke()
+    ctx.restore()
+
+
 OBJETOS_REGISTRY: dict[ObjetoTipo, Callable[[cairo.Context, float, str | None], None]] = {
     "varinha": _obj_varinha,
     "escudo_coracao": _obj_escudo_coracao,
@@ -425,6 +483,9 @@ OBJETOS_REGISTRY: dict[ObjetoTipo, Callable[[cairo.Context, float, str | None], 
     "lupa": _obj_lupa,
     "ampulheta": _obj_ampulheta,
     "escudo_runas": _obj_escudo_runas,
+    "calculadora": _obj_calculadora,
+    "globo": _obj_globo,
+    "grafico": _obj_grafico,
 }
 
 
@@ -499,6 +560,8 @@ FIGURANTES_SUPORTADOS: tuple[FigurantePapel, ...] = (
     "figura_sombria",
     "estudioso",
     "cidadao",
+    "cientista_lab",
+    "explorador",
 )
 
 
@@ -632,6 +695,19 @@ def desenhar_figurante(
         ctx.set_line_cap(cairo.LINE_CAP_ROUND)
         ctx.arc(0.0, -48.0, 10.0, math.pi * 0.2, math.pi * 0.8)
         ctx.stroke()
+
+        if fig.papel == "cientista_lab":
+            ctx.set_source_rgba(*hex_to_rgba("#3FD0E8", 0.62))
+            ctx.set_line_width(5.0)
+            ctx.arc(-12.0, -56.0, 14.0, 0.0, math.tau)
+            ctx.arc(12.0, -56.0, 14.0, 0.0, math.tau)
+            ctx.stroke()
+        elif fig.papel == "explorador":
+            ctx.set_source_rgb(*hex_to_rgb("#5A6B45"))
+            ctx.set_line_width(10.0)
+            ctx.move_to(-38.0, -84.0)
+            ctx.line_to(38.0, -84.0)
+            ctx.stroke()
 
     ctx.restore()
 
@@ -838,13 +914,19 @@ def desenhar_legenda(
 def desenhar_zonas_seguras(ctx: cairo.Context, w: int = 1080, h: int = 1920) -> None:
     """Overlay de pré-visualização mostrando zonas seguras do Shorts/Reels e faixas do layout."""
     ctx.save()
-    # 180 px inferiores (descrição/título do Shorts)
+    # Margens conservadoras para Shorts/Reels/TikTok
     ctx.set_source_rgba(1.0, 0.25, 0.35, 0.28)
-    ctx.rectangle(0, h - 180, w, 180)
+    ctx.rectangle(0, h - 250, w, 250)
     ctx.fill()
-    # Faixa direita (botões de curtir/comentar/compartilhar)
+    ctx.rectangle(0, 0, w, 120)
+    ctx.fill()
+    ctx.rectangle(w - 145, 0, 145, h)
+    ctx.fill()
+    ctx.rectangle(0, 0, 60, h)
+    ctx.fill()
+    # Faixa direita destacada
     ctx.set_source_rgba(1.0, 0.25, 0.35, 0.22)
-    ctx.rectangle(w - 145, 860, 145, h - 180 - 860)
+    ctx.rectangle(w - 145, 860, 145, h - 250 - 860)
     ctx.fill()
 
     # Linhas guia das faixas
@@ -852,11 +934,12 @@ def desenhar_zonas_seguras(ctx: cairo.Context, w: int = 1080, h: int = 1920) -> 
     ctx.set_line_width(2.5)
     ctx.set_source_rgba(0.25, 0.85, 0.95, 0.7)
     for y, nome in (
+        (120, "MARGEM SUPERIOR (120px)"),
         (150, "TOPO (150-450)"),
         (450, "PALCO (450-950)"),
         (1000, "LEGENDA (1000-1150)"),
         (1150, "PIPOCA (1150-1900)"),
-        (h - 180, "ZONA SEGURA INFERIOR (180px)"),
+        (h - 250, "ZONA SEGURA INFERIOR (250px)"),
     ):
         ctx.move_to(0, y)
         ctx.line_to(w, y)

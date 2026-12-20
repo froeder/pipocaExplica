@@ -44,6 +44,7 @@ CENARIOS_SUPORTADOS: tuple[CenarioTipo, ...] = (
     "campo_energia",
     "ceu_estrelado",
     "laboratorio",
+    "espaco_sideral",
 )
 
 
@@ -476,6 +477,84 @@ def _build_campo_energia(w: int, h: int) -> _CenarioCache:
     )
 
 
+def _build_espaco_sideral(w: int, h: int) -> _CenarioCache:
+    rng = random.Random(909)
+
+    sky = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    c = cairo.Context(sky)
+    g = cairo.LinearGradient(0, 0, 0, h)
+    g.add_color_stop_rgb(0.0, *hex_to_rgb("#050817"))
+    g.add_color_stop_rgb(0.48, *hex_to_rgb("#111A45"))
+    g.add_color_stop_rgb(1.0, *hex_to_rgb("#07101F"))
+    c.set_source(g)
+    c.paint()
+    for cx, cy, cr in ((w * 0.72, h * 0.20, 150), (w * 0.18, h * 0.34, 92)):
+        grad = cairo.RadialGradient(cx, cy, 10, cx, cy, cr)
+        grad.add_color_stop_rgba(0.0, *hex_to_rgba("#F49AB8", 0.28))
+        grad.add_color_stop_rgba(1.0, *hex_to_rgba("#3FD0E8", 0.0))
+        c.set_source(grad)
+        c.arc(cx, cy, cr, 0, math.tau)
+        c.fill()
+
+    far = cairo.ImageSurface(cairo.FORMAT_ARGB32, w + 160, h)
+    cf = cairo.Context(far)
+    cf.translate(80, 0)
+    for i in range(90):
+        px = rng.uniform(0, w)
+        py = rng.uniform(80, h * 0.72)
+        rr = rng.uniform(1.5, 4.5)
+        cf.set_source_rgba(*hex_to_rgba("#FFFFFF", rng.uniform(0.35, 0.95)))
+        cf.arc(px, py, rr, 0, math.tau)
+        cf.fill()
+
+    mid = cairo.ImageSurface(cairo.FORMAT_ARGB32, w + 200, h)
+    cm = cairo.Context(mid)
+    cm.translate(100, 0)
+    cm.set_source_rgb(*hex_to_rgb("#26345F"))
+    cm.arc(w * 0.5, h * 0.68, 230, 0, math.tau)
+    cm.fill()
+    cm.set_source_rgb(*hex_to_rgb("#1A2448"))
+    cm.arc(w * 0.5, h * 0.68, 188, 0, math.tau)
+    cm.fill()
+    fg = cairo.LinearGradient(0, h * 0.82, 0, h)
+    fg.add_color_stop_rgb(0.0, *hex_to_rgb("#10172F"))
+    fg.add_color_stop_rgb(1.0, *hex_to_rgb("#050817"))
+    cm.set_source(fg)
+    cm.rectangle(-120, h * 0.82, w + 240, h * 0.18)
+    cm.fill()
+
+    gw, gh = w // GLOW_SCALE, h // GLOW_SCALE
+    glow_low = cairo.ImageSurface(cairo.FORMAT_ARGB32, gw, gh)
+    cg = cairo.Context(glow_low)
+    for cx, cy, col in ((gw * 0.30, gh * 0.30, "#3FD0E8"), (gw * 0.72, gh * 0.22, "#F49AB8")):
+        grad = cairo.RadialGradient(cx, cy, 8, cx, cy, 100)
+        grad.add_color_stop_rgba(0.0, *hex_to_rgba(col, 0.28))
+        grad.add_color_stop_rgba(1.0, *hex_to_rgba(col, 0.0))
+        cg.set_source(grad)
+        cg.paint()
+
+    particulas = [
+        _Particula(
+            x=rng.uniform(20, w - 20),
+            y=rng.uniform(100, h * 0.80),
+            r=rng.uniform(2.0, 5.5),
+            vx=rng.uniform(-12, 12),
+            vy=rng.uniform(-28, -8),
+            phase=rng.uniform(0, math.tau),
+            color=hex_to_rgb("#FFFFFF") if i % 4 else hex_to_rgb("#3FD0E8"),
+        )
+        for i in range(42)
+    ]
+    return _CenarioCache(
+        sky=sky,
+        far=far,
+        mid=mid,
+        glow_low=glow_low,
+        vignette=_make_vignette(w, h),
+        particulas=particulas,
+    )
+
+
 def _get_cache(tipo: CenarioTipo, w: int, h: int) -> _CenarioCache:
     key = (tipo, w, h)
     if key in _CACHE:
@@ -486,6 +565,8 @@ def _get_cache(tipo: CenarioTipo, w: int, h: int) -> _CenarioCache:
         built = _build_quarto_encantado(w, h)
     elif tipo == "biblioteca_antiga":
         built = _build_biblioteca_antiga(w, h)
+    elif tipo == "espaco_sideral":
+        built = _build_espaco_sideral(w, h)
     else:  # campo_energia, laboratorio
         built = _build_campo_energia(w, h)
     _CACHE[key] = built

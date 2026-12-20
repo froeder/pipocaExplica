@@ -14,6 +14,7 @@ from pipoca.audio.tts import (
     gerar_narracao_cena,
     gerar_teste_voz,
 )
+from pipoca.audio.polimento import polir_audio_final
 
 __all__ = [
     "FRASE_TESTE_PADRAO",
@@ -26,4 +27,5 @@ __all__ = [
     "fallback_palavras_por_amplitude",
     "transcrever_ou_fallback",
     "concatenar_audios_cenas",
+    "polir_audio_final",
 ]

@@ -27,6 +27,7 @@ Fantasia = Literal[
     "pirata",
     "astronauta",
     "chef",
+    "explorador",
 ]
 
 CenarioTipo = Literal[
@@ -36,6 +37,7 @@ CenarioTipo = Literal[
     "campo_energia",
     "ceu_estrelado",
     "laboratorio",
+    "espaco_sideral",
 ]
 
 PlanoTipo = Literal[
@@ -78,6 +80,8 @@ FigurantePapel = Literal[
     "figura_sombria",
     "estudioso",
     "cidadao",
+    "cientista_lab",
+    "explorador",
 ]
 
 ObjetoTipo = Literal[
@@ -95,6 +99,9 @@ ObjetoTipo = Literal[
     "lupa",
     "ampulheta",
     "escudo_runas",
+    "calculadora",
+    "globo",
+    "grafico",
 ]
 
 AnimacaoObjeto = Literal[

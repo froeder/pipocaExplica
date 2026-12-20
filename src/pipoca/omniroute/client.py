@@ -218,12 +218,16 @@ class OmniRouteClient:
         modelo: str,
         projeto_id: int | None = None,
         quantidade: int = 3,
-        tamanho: str = "1080x1920",
+        tamanho: str = "1024x1792",
+        tarefa: str = "capa",
     ) -> list[bytes]:
-        """Gera imagens pela API compatível e devolve bytes PNG/JPEG."""
+        """Gera imagens pela API compatível (/v1/images/generations) e devolve bytes PNG/JPEG."""
+        import base64
+        import httpx
+
         quantidade = max(1, min(quantidade, 4))
         resp = self._executar(
-            "capa",
+            tarefa,
             modelo,
             "/v1/images/generations",
             projeto_id,
@@ -240,17 +244,18 @@ class OmniRouteClient:
         for item in items:
             b64 = item.get("b64_json") if isinstance(item, dict) else getattr(item, "b64_json", None)
             if b64:
-                import base64
-
                 dados.append(base64.b64decode(b64))
                 continue
 
             url = item.get("url") if isinstance(item, dict) else getattr(item, "url", None)
             if url:
-                import httpx
-
-                r = httpx.get(url, timeout=float(self.settings.omniroute_timeout))
-                r.raise_for_status()
+                try:
+                    r = httpx.get(url, timeout=float(self.settings.omniroute_timeout))
+                    r.raise_for_status()
+                except (httpx.ConnectError, httpx.TimeoutException) as exc:
+                    raise OmniRouteIndisponivel(f"Falha de conexão ao baixar imagem: {exc}") from exc
+                except httpx.HTTPError as exc:
+                    raise OmniRouteErro(f"Erro HTTP ao baixar imagem: {exc}") from exc
                 dados.append(r.content)
         if not dados:
             raise OmniRouteErro("Resposta de geração de imagens sem dados.")

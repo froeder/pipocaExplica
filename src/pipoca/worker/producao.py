@@ -14,11 +14,22 @@ from pipoca.audio.analise import (
     obter_duracao_audio,
     transcrever_ou_fallback,
 )
+from pipoca.audio.polimento import polir_audio_final
 from pipoca.audio.tts import gerar_narracao_cena
 from pipoca.config import Settings
 from pipoca.db.database import Database
 from pipoca.omniroute.client import OmniRouteClient
 from pipoca.schema.roteiro import Roteiro
+
+
+def _imagens_apoio_existentes(data_dir: Path, projeto_id: int, roteiro: Roteiro) -> dict[str, str]:
+    """Mapeia cena.id -> PNG de apoio já gerado (se existir)."""
+    out: dict[str, str] = {}
+    for idx, cena in enumerate(roteiro.cenas):
+        p = data_dir / "projetos" / str(projeto_id) / "apoio" / f"cena_{idx:02d}_{cena.id}.png"
+        if cena.imagem_apoio and p.is_file():
+            out[cena.id] = str(p)
+    return out
 
 logger = logging.getLogger("pipoca.producao")
 
@@ -265,6 +276,16 @@ def executar_render(
             audios_por_cena,
             audio_completo_path(settings.data_dir, projeto_id),
         )
+        audio_polido = audio_completo_path(settings.data_dir, projeto_id).with_name("narracao_completa_polida.m4a")
+        trilha = str(runtime_cfg.get("trilha_padrao") or settings.trilha_padrao or "procedural")
+        audio_final = polir_audio_final(
+            narracao_path=audio_final,
+            saida_path=audio_polido,
+            duracao_s=sum(cena.duracao_segundos for cena in roteiro.cenas),
+            roteiro=roteiro,
+            assets_dir=settings.assets_dir,
+            trilha=trilha,
+        )
 
     cenas_dir = projeto_dir(settings.data_dir, projeto_id) / "cenas"
     cenas_dir.mkdir(parents=True, exist_ok=True)
@@ -286,6 +307,7 @@ def executar_render(
                 cena_idx=cena_idx,
                 saida_cena_mp4=arquivos_cenas[cena_idx],
                 envelope_boca=envelopes_por_cena.get(cena.id),
+                imagem_apoio_path=_imagens_apoio_existentes(settings.data_dir, projeto_id, roteiro).get(cena.id),
             )
             concatenar_cenas_com_audio(arquivos_cenas, saida_video, audio_path=audio_final)
             logger.info(
@@ -298,6 +320,7 @@ def executar_render(
 
     renderizar_roteiro(
         roteiro=roteiro,
+        imagens_apoio=_imagens_apoio_existentes(settings.data_dir, projeto_id, roteiro),
         saida_mp4=saida_video,
         paralelo=settings.render_paralelo,
         audio_path=audio_final,

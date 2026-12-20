@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -562,7 +563,8 @@ def create_app(
             return JSONResponse({"detail": "Projeto não encontrado"}, status_code=404)
         destino = pacote_path(cfg.data_dir, projeto_id)
         destino.parent.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(destino, "w", compression=zipfile.ZIP_DEFLATED) as pacote:
+        tmp_zip = destino.with_suffix(".zip.tmp")
+        with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as pacote:
             vp = video_final_path(cfg.data_dir, projeto_id)
             if vp.is_file():
                 pacote.write(vp, "video_final.mp4")
@@ -577,6 +579,9 @@ def create_app(
                 "capa_escolhida": projeto.get("capa_escolhida") or "",
             }
             pacote.writestr("publicacao.json", json.dumps(meta, ensure_ascii=False, indent=2))
+            texto_pub = "\n\n".join(p for p in (meta["titulo"], meta["descricao"], meta["hashtags"]) if p)
+            pacote.writestr("publicacao.txt", texto_pub + "\n")
+        os.replace(tmp_zip, destino)
         return FileResponse(destino, media_type="application/zip", filename=f"pipoca_projeto_{projeto_id}_pacote.zip")
 
     @app.post("/api/tts-teste")

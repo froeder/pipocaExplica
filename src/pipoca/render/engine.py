@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from pipoca.render.cairo_compat import CAIRO_BACKEND, cairo, surface_bytes
+from pipoca.render.cairo_compat import CAIRO_BACKEND, cairo, hex_to_rgb, rounded_rect, surface_bytes
 from pipoca.render.cenarios import desenhar_cenario, desenhar_vinheta
 from pipoca.render.easing import clamp, ease_in_out_cubic, lerp
 from pipoca.render.pipoca_rig import calcular_pose_pipoca, desenhar_pipoca
@@ -193,6 +193,63 @@ def _abertura_boca_no_instante(
     return None
 
 
+_IMAGEM_APOIO_CACHE: dict[str, cairo.ImageSurface] = {}
+
+
+def _carregar_imagem_apoio(path: Path | str | None) -> cairo.ImageSurface | None:
+    if not path:
+        return None
+    chave = str(path)
+    if chave in _IMAGEM_APOIO_CACHE:
+        return _IMAGEM_APOIO_CACHE[chave]
+    p = Path(chave)
+    if not p.is_file():
+        return None
+    try:
+        surf = cairo.ImageSurface.create_from_png(str(p))
+        _IMAGEM_APOIO_CACHE[chave] = surf
+        return surf
+    except Exception:
+        return None
+
+
+def _desenhar_imagem_apoio(ctx: cairo.Context, surf: cairo.ImageSurface, t: float) -> None:
+    """Desenha uma imagem de apoio em moldura arredondada na faixa do palco (y 450..950)."""
+    iw = max(1, surf.get_width())
+    ih = max(1, surf.get_height())
+    card_w, card_h = 620.0, 400.0
+    cx = WIDTH * 0.48
+    cy = 700.0 + math.sin(t * 2.2) * 6.0
+    x0 = cx - card_w * 0.5
+    y0 = cy - card_h * 0.5
+
+    ctx.save()
+    # Sombra suave
+    rounded_rect(ctx, x0 + 6.0, y0 + 10.0, card_w, card_h, 28.0)
+    ctx.set_source_rgba(0.0, 0.0, 0.0, 0.38)
+    ctx.fill()
+
+    # Clip arredondado para a imagem
+    ctx.save()
+    rounded_rect(ctx, x0, y0, card_w, card_h, 26.0)
+    ctx.clip()
+    scale = max(card_w / iw, card_h / ih)
+    dw = iw * scale
+    dh = ih * scale
+    ctx.translate(cx - dw * 0.5, cy - dh * 0.5)
+    ctx.scale(scale, scale)
+    ctx.set_source_surface(surf, 0.0, 0.0)
+    ctx.paint()
+    ctx.restore()
+
+    # Borda dourada da identidade da Pipoca
+    rounded_rect(ctx, x0, y0, card_w, card_h, 26.0)
+    ctx.set_source_rgb(*hex_to_rgb("#F5C542"))
+    ctx.set_line_width(6.0)
+    ctx.stroke()
+    ctx.restore()
+
+
 def desenhar_quadro_cena(
     ctx: cairo.Context,
     cena: Cena,
@@ -202,6 +259,7 @@ def desenhar_quadro_cena(
     duracao_entrada: float = 0.0,
     mostrar_zonas_seguras: bool = False,
     envelope_boca: list[float] | None = None,
+    imagem_apoio_path: Path | str | None = None,
 ) -> None:
     """Desenha um quadro completo (1080x1920) de uma cena no instante t."""
     dur = cena.duracao_segundos
@@ -225,6 +283,11 @@ def desenhar_quadro_cena(
     ctx.translate(-cam_cx, -cam_cy)
 
     desenhar_cenario(ctx, cena.cenario, t, cam_pan_x=pan_x, w=WIDTH, h=HEIGHT)
+
+    # Imagem de apoio opcional no palco
+    surf_apoio = _carregar_imagem_apoio(imagem_apoio_path)
+    if surf_apoio is not None:
+        _desenhar_imagem_apoio(ctx, surf_apoio, t)
 
     # Figurantes genéricos no palco
     for fig in cena.figurantes:
@@ -303,6 +366,7 @@ def _renderizar_cena_worker(
     saida_cena_str: str,
     mostrar_zonas_seguras: bool,
     envelope_boca: list[float] | None = None,
+    imagem_apoio_path: str | None = None,
 ) -> MetricasCena:
     """Renderiza uma única cena escrevendo quadros BGRA direto no stdin do ffmpeg."""
     # Baixa prioridade do worker em Linux
@@ -372,6 +436,7 @@ def _renderizar_cena_worker(
                 duracao_entrada=duracao_entrada,
                 mostrar_zonas_seguras=mostrar_zonas_seguras,
                 envelope_boca=envelope_boca,
+                imagem_apoio_path=imagem_apoio_path,
             )
             proc.stdin.write(surface_bytes(surface))
         proc.stdin.close()
@@ -478,6 +543,7 @@ def renderizar_cena_unica(
     saida_cena_mp4: str | Path,
     envelope_boca: list[float] | None = None,
     mostrar_zonas_seguras: bool = False,
+    imagem_apoio_path: str | Path | None = None,
 ) -> MetricasCena:
     """Renderiza apenas uma cena do roteiro (usado para refazer só uma cena sem re-renderizar o resto)."""
     if cena_idx < 0 or cena_idx >= len(roteiro.cenas):
@@ -498,6 +564,7 @@ def renderizar_cena_unica(
         str(Path(saida_cena_mp4).resolve()),
         mostrar_zonas_seguras,
         envelope_boca,
+        str(imagem_apoio_path) if imagem_apoio_path else None,
     )
 
 
@@ -551,6 +618,7 @@ def renderizar_roteiro(
     tmp_dir: str | Path | None = None,
     envelopes_por_cena: dict[str, list[float]] | None = None,
     cenas_dir: str | Path | None = None,
+    imagens_apoio: dict[str, str] | None = None,
 ) -> MetricasRender:
     """Renderiza um Roteiro completo em MP4 (1080x1920, 30 fps, H.264, AAC) com métricas reais."""
     saida_final = Path(saida_mp4).resolve()
@@ -568,7 +636,8 @@ def renderizar_roteiro(
     work_dir.mkdir(parents=True, exist_ok=True)
 
     envelopes = envelopes_por_cena or {}
-    tarefas: list[tuple[int, dict[str, Any], Fantasia, TransicaoTipo, float, str, list[float] | None]] = []
+    apoios = imagens_apoio or {}
+    tarefas: list[tuple[int, dict[str, Any], Fantasia, TransicaoTipo, float, str, list[float] | None, str | None]] = []
     for idx, cena in enumerate(roteiro.cenas):
         if idx > 0:
             prev = roteiro.cenas[idx - 1]
@@ -587,15 +656,16 @@ def renderizar_roteiro(
                 d_ent,
                 str(cena_mp4),
                 envelopes.get(cena.id),
+                apoios.get(cena.id),
             )
         )
 
     metricas_por_idx: dict[int, MetricasCena] = {}
     try:
         if workers == 1:
-            for idx, c_dict, fant, t_ent, d_ent, c_out, env_boca in tarefas:
+            for idx, c_dict, fant, t_ent, d_ent, c_out, env_boca, apoio in tarefas:
                 metricas_por_idx[idx] = _renderizar_cena_worker(
-                    c_dict, fant, t_ent, d_ent, c_out, mostrar_zonas_seguras, env_boca
+                    c_dict, fant, t_ent, d_ent, c_out, mostrar_zonas_seguras, env_boca, apoio
                 )
         else:
             with ProcessPoolExecutor(max_workers=workers) as pool:
@@ -609,8 +679,9 @@ def renderizar_roteiro(
                         c_out,
                         mostrar_zonas_seguras,
                         env_boca,
+                        apoio,
                     ): idx
-                    for idx, c_dict, fant, t_ent, d_ent, c_out, env_boca in tarefas
+                    for idx, c_dict, fant, t_ent, d_ent, c_out, env_boca, apoio in tarefas
                 }
                 for fut in as_completed(fut_map):
                     idx = fut_map[fut]

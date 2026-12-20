@@ -669,7 +669,7 @@ class Database:
                     """
                     UPDATE projetos SET status = 'produzindo', updated_at = ?
                     WHERE status = 'erro'
-                      AND id = (SELECT projeto_id FROM jobs WHERE id = ? AND tipo IN ('narracao', 'transcricao', 'render'))
+                      AND id = (SELECT projeto_id FROM jobs WHERE id = ? AND tipo IN ('narracao', 'transcricao', 'render', 'capa', 'publicacao'))
                     """,
                     (now, job_id),
                 )

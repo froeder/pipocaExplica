@@ -86,7 +86,7 @@ Painel web + worker em background para gerar vídeos curtos verticais (**1080×1
 
 ---
 
-### [ ] Etapa 6 — Polimento e Robustez
+### [x] Etapa 6 — Polimento e Robustez (Concluída)
 
 - Mais primitivas (gráficos, efeitos, objetos ilustrados), mais fantasias e mais cenários/figurantes.
 - Trilha sonora procedural (pads + batida leve) ou de `assets/musicas/` por tom, efeitos sonoros (`whoosh`, `impacto`, `ding`, `pop`), ducking automático na fala e normalização `loudnorm` (~-14 LUFS).

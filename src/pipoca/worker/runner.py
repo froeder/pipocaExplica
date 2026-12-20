@@ -120,12 +120,12 @@ def process_one_job(
         duracao_ms = int((time.perf_counter() - start) * 1000)
         logger.warning("Job #%s (%s, projeto #%s) falhou: %s", job_id, tipo, projeto_id, exc)
         db.falhar_job(job_id, str(exc), duracao_ms=duracao_ms)
-        if tipo in ("roteiro", "narracao", "transcricao", "render"):
+        if tipo in ("roteiro", "narracao", "transcricao", "render", "capa", "publicacao"):
             db.atualizar_status_projeto(projeto_id, "erro")
         return "erro"
 
     db.concluir_job(job_id, int((time.perf_counter() - start) * 1000))
-    if tipo == "render" and not db.tem_jobs_pendentes(projeto_id):
+    if tipo in ("render", "capa", "publicacao") and not db.tem_jobs_pendentes(projeto_id):
         db.atualizar_status_projeto(projeto_id, "concluido")
     return "concluido"
 

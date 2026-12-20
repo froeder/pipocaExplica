@@ -55,6 +55,7 @@ FANTASIAS: tuple[Fantasia, ...] = (
     "pirata",
     "astronauta",
     "chef",
+    "explorador",
 )
 
 
@@ -655,6 +656,21 @@ def _desenhar_fantasia(ctx: cairo.Context, fantasia: Fantasia) -> None:
         ctx.set_line_width(4.0)
         rounded_rect(ctx, -78.0, -48.0, 156.0, 48.0, 10.0)
         ctx.stroke()
+
+    elif fantasia == "explorador":
+        # Mochila leve e chapéu de explorador genérico
+        ctx.translate(0.0, -360.0)
+        ctx.set_source_rgb(*hex_to_rgb("#5A6B45"))
+        rounded_rect(ctx, -88.0, -70.0, 176.0, 54.0, 26.0)
+        ctx.fill()
+        ctx.set_source_rgb(*hex_to_rgb("#8AA265"))
+        ctx.set_line_width(5.0)
+        ctx.arc(0.0, -58.0, 76.0, math.pi * 1.12, math.pi * 1.88)
+        ctx.stroke()
+        ctx.translate(0.0, -32.0)
+        ctx.set_source_rgb(*hex_to_rgb("#3FD0E8"))
+        rounded_rect(ctx, 86.0, 20.0, 76.0, 96.0, 16.0)
+        ctx.fill()
 
     ctx.restore()
 
