@@ -285,7 +285,7 @@ def _desenhar_imagem_apoio(ctx: cairo.Context, surf: cairo.ImageSurface, t: floa
     ctx.save()
     rounded_rect(ctx, x0, y0, card_w, card_h, 26.0)
     ctx.clip()
-    scale = max(card_w / iw, card_h / ih)
+    scale = max(card_w / iw, card_h / ih) * (1.0 + 0.05 * min(1.0, t / 6.0))
     dw = iw * scale
     dh = ih * scale
     ctx.translate(cx - dw * 0.5, cy - dh * 0.5)

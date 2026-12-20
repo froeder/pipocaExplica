@@ -833,6 +833,22 @@ def desenhar_objeto(
     scale_total = obj.escala * enter * extra_scale
     if scale_total < 0.01:
         return
+    # Halo luminoso + sombra no chão
+    _rr = 120.0 * scale_total
+    _halo = cairo.RadialGradient(px + dx, py + dy, 0.0, px + dx, py + dy, _rr)
+    _halo.add_color_stop_rgba(0.0, 1.0, 0.92, 0.6, 0.22)
+    _halo.add_color_stop_rgba(1.0, 1.0, 0.92, 0.6, 0.0)
+    ctx.save()
+    ctx.set_source(_halo)
+    ctx.arc(px + dx, py + dy, _rr, 0.0, math.tau)
+    ctx.fill()
+    ctx.translate(px + dx, py + dy + 105.0 * scale_total)
+    ctx.scale(70.0 * scale_total, 12.0 * scale_total)
+    ctx.set_source_rgba(0.0, 0.0, 0.0, 0.28)
+    ctx.arc(0.0, 0.0, 1.0, 0.0, math.tau)
+    ctx.fill()
+    ctx.restore()
+
     ctx.save()
     ctx.translate(px + dx, py + dy)
     ctx.scale(scale_total, scale_total)

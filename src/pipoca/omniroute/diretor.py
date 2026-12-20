@@ -64,7 +64,9 @@ O QUE ENTREGAR:
 9. "prompt_fundo": descrição SÓ do ambiente (40 a 80 palavras, PT-BR): lugar, hora do dia, luz, cores, formas grandes ao fundo. NÃO mencione a Pipoca, personagens, pessoas, objetos da explicação nem texto. Se reutilizar o ambiente_id anterior, repita o prompt_fundo anterior.
 
 REGRAS: sem texto dentro dos desenhos, sem marcas, logos, personagens protegidos ou pessoas reais, sem violência gráfica. Todos os tempos dentro da duração da cena.
-Responda APENAS com um objeto JSON válido (sem markdown) com as chaves: prompt_animacao, cenario, elementos_cenario, objetos, acoes_pipoca, planos, expressao, ambiente_id, prompt_fundo."""
+10. "prompt_apoio": (opcional) descrição de 20 a 40 palavras (PT-BR) de UMA ilustração de apoio rica e detalhada que ilustra o conceito da cena (diagrama visual, objeto central, metáfora). Sem texto, sem personagens.
+
+Responda APENAS com um objeto JSON válido (sem markdown) com as chaves: prompt_animacao, cenario, elementos_cenario, objetos, acoes_pipoca, planos, expressao, ambiente_id, prompt_fundo, prompt_apoio."""
 
 
 def montar_prompt_usuario(
@@ -203,6 +205,12 @@ def aplicar_direcao(cena: dict[str, Any], direcao: dict[str, Any]) -> dict[str, 
             nova["fundo_img"] = None  # ambiente mudou: a imagem antiga não vale mais
         nova["ambiente_id"] = amb
         nova["prompt_fundo"] = pf
+
+    pa = str(direcao.get("prompt_apoio") or "").strip()[:600]
+    if pa:
+        if pa != (nova.get("prompt_apoio") or ""):
+            nova["imagem_apoio"] = None
+        nova["prompt_apoio"] = pa
 
     nova["direcao_ok"] = True
     return Cena.model_validate(nova).model_dump(mode="json")

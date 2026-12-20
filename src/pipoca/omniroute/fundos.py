@@ -21,11 +21,13 @@ HEIGHT = 1920
 TAMANHO_PEDIDO = "1024x1792"
 
 SUFIXO_ESTILO = (
-    "Ilustração de fundo para vídeo vertical 9:16, estilo flat/vetorial simples, "
-    "formas grandes e limpas, poucos detalhes, sem texturas, sem contornos pesados, "
-    "paleta escura e suave (azul-noite, roxo, tons frios) com um ponto de luz quente, "
-    "iluminação suave, profundidade com 2 ou 3 planos. O centro e a parte de baixo "
-    "ficam mais vazios e calmos (área do palco e do chão). Sem pessoas, sem personagens, "
+    "Ilustração de fundo para vídeo vertical 9:16, estilo ilustração digital rica "
+    "(inspiração Kurzgesagt / editorial 2D): camadas de profundidade bem definidas, "
+    "formas grandes no fundo e detalhes médios nas laterais (arquitetura, vegetação, "
+    "móveis, luzes, atmosfera), gradientes suaves de cor, contraste cinematográfico, "
+    "paleta escura e atmosférica (azul-noite, teal, roxo) com um ponto de luz quente, "
+    "névoa leve ou partículas de luz no ar. O centro e a faixa inferior ficam mais "
+    "abertos e calmos (área do palco e do chão da mascote). Sem pessoas, sem personagens, "
     "sem robôs, sem texto, sem letras, sem logos, sem marcas d'água."
 )
 
@@ -70,9 +72,9 @@ def _hash_cache(prompt_final: str, modelo: str) -> str:
 
 def _pos_processar(img: Image.Image) -> Image.Image:
     out = ImageOps.fit(img.convert("RGB"), (WIDTH, HEIGHT), method=Image.Resampling.LANCZOS)
-    out = ImageEnhance.Color(out).enhance(0.85)
-    out = ImageEnhance.Brightness(out).enhance(0.75)
-    out = out.filter(ImageFilter.GaussianBlur(radius=2))
+    out = ImageEnhance.Color(out).enhance(1.12)
+    out = ImageEnhance.Contrast(out).enhance(1.08)
+    out = ImageEnhance.Brightness(out).enhance(0.9)
 
     # Vinheta suave (bordas mais escuras)
     vignette = Image.new("L", (WIDTH, HEIGHT), 0)

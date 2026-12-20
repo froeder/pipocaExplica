@@ -245,6 +245,7 @@ class Cena(BaseModel):
     prompt_animacao: str | None = Field(default=None, max_length=2500)
     # Fundo gerado por imagem (Etapa 8): descrição só do ambiente, slug para reaproveitamento e PNG relativo.
     prompt_fundo: str | None = Field(default=None, max_length=800)
+    prompt_apoio: str | None = Field(default=None, max_length=600)
     ambiente_id: str | None = Field(default=None, max_length=80)
     fundo_img: str | None = Field(default=None, max_length=500)
     duracao_segundos: float = Field(..., ge=1.0, le=30.0)

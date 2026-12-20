@@ -20,7 +20,12 @@ from pipoca.omniroute.fundos import gerar_fundo_seguro, resolver_modelo_fundo
 from pipoca.omniroute.svg_artist import gerar_svgs_cena, gerar_svgs_elementos_cenario
 from pipoca.worker.cleanup import limpar_intermediarios_expirados
 from pipoca.worker.producao import executar_narracao, executar_render, executar_transcricao
-from pipoca.worker.publicacao import executar_capa, executar_publicacao
+from pipoca.worker.publicacao import (
+    executar_capa,
+    executar_publicacao,
+    gerar_imagem_apoio_cena,
+    imagem_apoio_path,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -263,6 +268,21 @@ def executar_ilustracoes(
                 total += 1
         elif cena.get("ambiente_id") and cena.get("fundo_img"):
             cache_ambiente.setdefault(str(cena["ambiente_id"]), str(cena["fundo_img"]))
+
+        # 3b) Imagem de apoio (opcional; falhas não travam o job).
+        pa = (cena.get("prompt_apoio") or "").strip()
+        if pa and not so_fundo:
+            dest_apoio = imagem_apoio_path(settings.data_dir, projeto_id, idx, str(cena.get("id")))
+            if forcar or not dest_apoio.is_file() or not cena.get("imagem_apoio"):
+                try:
+                    res = gerar_imagem_apoio_cena(client, pa, modelo_fundo, dest_apoio, projeto_id)
+                    if res:
+                        cena["imagem_apoio"] = dest_apoio.relative_to(settings.data_dir).as_posix()
+                        total += 1
+                except OmniRouteIndisponivel:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Imagem de apoio falhou (cena %s): %s", idx, exc)
 
         avisos = [
             a
