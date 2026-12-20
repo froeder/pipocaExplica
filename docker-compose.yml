@@ -27,7 +27,7 @@ services:
     mem_limit: 256m
     environment: *common-env
     ports:
-      - "${PORT:-8000}:8000"
+      - "${PORT:-8085}:8000"
     volumes:
       - pipoca_data:/app/data
     healthcheck:

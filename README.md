@@ -90,8 +90,8 @@ O OmniRoute é compatível com a API da OpenAI. Há duas formas de configurar `O
    - `RENDER_PARALELO` e `WORKER_MEM_LIMIT` (conforme a tabela acima).
    - `DATA_DIR=/app/data`.
 4. **Volume persistente**: na aba **Storages**, confirme que o volume `pipoca_data` está montado em `/app/data` tanto no `web` quanto no `worker`, garantindo que o banco SQLite e os vídeos sobrevivam a redeploys.
-5. **Domínio / acesso**: associe o serviço `web` (porta `8000`) ao seu endereço interno/Tailscale no Coolify.
+5. **Domínio / acesso**: acesse pelo endereço interno/Tailscale na porta publicada (`PORT`, padrão `8085` para não conflitar com a `8000` do Coolify) ou associe o serviço `web` (porta interna `8000`) a um domínio no Coolify.
 6. **Deploy e Health Check**: clique em **Deploy**. Ao finalizar, confirme que:
    - Os dois containers (`web` e `worker`) aparecem como **Healthy** no Coolify.
-   - `GET http://seu-servidor:8000/health` responde HTTP `200` com `"status": "ok"` e `"db": "ok"`.
+   - `GET http://seu-servidor:8085/health` responde HTTP `200` com `"status": "ok"` e `"db": "ok"`.
    - O painel abre no navegador (desktop e celular), pede a senha configurada e mostra o indicador do OmniRoute no topo.
