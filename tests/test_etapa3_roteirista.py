@@ -150,3 +150,13 @@ def test_painel_edita_aprova_e_rejeita(tmp_path: Path) -> None:
     client.post(f"{url}/roteiro/rejeitar", data={"versao": 2, "comentario": "refaz"}, follow_redirects=False)
     assert db.obter_projeto(p["id"])["status"] == "gerando_roteiro"
 
+
+def test_fantasia_padrao_usa_pipoca_oficial() -> None:
+    from pipoca.omniroute.scriptwriter import montar_prompt_usuario
+    from pipoca.web.app import FANTASIAS_SUGERIDAS
+
+    prompt = montar_prompt_usuario(tema="Curiosidade", tom="divertido", duracao_alvo=45, fantasia=None)
+    assert "nenhuma" in prompt.lower()
+    assert FANTASIAS_SUGERIDAS[0][0] == "nenhuma"
+
+

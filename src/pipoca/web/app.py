@@ -61,6 +61,7 @@ STATUS_LABELS: dict[str, str] = {
 }
 
 FANTASIAS_SUGERIDAS = [
+    ("nenhuma", "Nenhuma (Pipoca oficial)"),
     ("", "Automática (modelo sugere)"),
     ("bruxinha", "Bruxinha"),
     ("cientista", "Cientista"),
@@ -68,6 +69,7 @@ FANTASIAS_SUGERIDAS = [
     ("pirata", "Pirata"),
     ("astronauta", "Astronauta"),
     ("chef", "Chef"),
+    ("explorador", "Explorador"),
 ]
 
 TONS_DISPONIVEIS = [

@@ -132,3 +132,28 @@ def test_text_extents_aceita_tupla_do_cairocffi():
     ext = text_extents(Ctx(), 'oi')
     assert ext.width == 42.0 and ext.height == 10.0
 
+
+def test_pipoca_oficial_sem_antena_e_cores_planas() -> None:
+    import numpy as np
+
+    from pipoca.render.cairo_compat import cairo
+    from pipoca.render.pipoca_rig import PipocaPose, desenhar_pipoca
+
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 600, 600)
+    ctx = cairo.Context(surf)
+    desenhar_pipoca(ctx, PipocaPose(x=300.0, ground_y=520.0, scale=1.0, fantasia="nenhuma"))
+    surf.flush()
+
+    arr = np.frombuffer(surf.get_data(), dtype=np.uint8).reshape((600, 600, 4))
+    # Acima do topo do corpo (ground_y - 399 - borda ~ 115): sem antena nem LED rosa
+    assert arr[:105, :, 3].max() == 0
+
+    # Moldura superior deve ser amarelo plano #F5C542 (BGRA: 0x42, 0xC5, 0xF5, 0xFF)
+    b, g, r, a = arr[135, 300]
+    assert (r, g, b, a) == (0xF5, 0xC5, 0x42, 0xFF)
+
+    # Interior da tela deve ser escuro plano #0B0D12
+    b, g, r, a = arr[185, 300]
+    assert (r, g, b, a) == (0x0B, 0x0D, 0x12, 0xFF)
+
+

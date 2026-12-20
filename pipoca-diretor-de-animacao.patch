@@ -1,0 +1,1085 @@
+From 4e0a9e902447106107259a69f97d0509306fe65b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 10:18:03 -0300
+Subject: [PATCH] =?UTF-8?q?feat(diretor):=20prompt=20dedicado=20por=20cena?=
+ =?UTF-8?q?=20para=20cen=C3=A1rio,=20objetos=20e=20anima=C3=A7=C3=A3o?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- diretor de animação por cena com mínimos e correção automática
+- elementos de cenário em SVG por camada com parallax e cache
+- objetos sincronizados com a palavra da narração
+- objetos presos à faixa segura do palco (sem cobrir título/legenda)
+- corrige rótulo [narr] reutilizado no filtro de polimento de áudio
+---
+ PLANO.md                                      |  13 +
+ src/pipoca/audio/polimento.py                 |   6 +-
+ src/pipoca/omniroute/diretor.py               | 249 ++++++++++++++++++
+ src/pipoca/omniroute/scriptwriter.py          |   2 +
+ src/pipoca/omniroute/svg_artist.py            | 160 ++++++++---
+ src/pipoca/render/elementos.py                | 114 ++++++++
+ src/pipoca/render/engine.py                   |  10 +-
+ src/pipoca/render/primitivas.py               |   4 +
+ src/pipoca/schema/roteiro.py                  |  34 +++
+ src/pipoca/web/app.py                         |  13 +-
+ src/pipoca/web/templates/projeto_detalhe.html |   9 +-
+ src/pipoca/worker/runner.py                   |  39 ++-
+ tests/test_diretor.py                         | 116 ++++++++
+ tests/test_svg_objetos.py                     |  14 +-
+ 14 files changed, 728 insertions(+), 55 deletions(-)
+ create mode 100644 src/pipoca/omniroute/diretor.py
+ create mode 100644 src/pipoca/render/elementos.py
+ create mode 100644 tests/test_diretor.py
+
+diff --git a/PLANO.md b/PLANO.md
+index bfdfb29..6006378 100644
+--- a/PLANO.md
++++ b/PLANO.md
+@@ -92,3 +92,16 @@ Painel web + worker em background para gerar vídeos curtos verticais (**1080×1
+ - Trilha sonora procedural (pads + batida leve) ou de `assets/musicas/` por tom, efeitos sonoros (`whoosh`, `impacto`, `ding`, `pop`), ducking automático na fala e normalização `loudnorm` (~-14 LUFS).
+ - Revisão final das zonas seguras e suíte completa de testes (incluindo render curto de 3 s conferindo duração, resolução e áudio).
+ 
++
++---
++
++### [x] Etapa 7 — Diretor de animação (prompt dedicado por cena)
++
++- Novo passo `src/pipoca/omniroute/diretor.py`: uma chamada ao OmniRoute **por cena**, só para o visual (o roteirista continua cuidando da fala).
++  - Gera `prompt_animacao` detalhado, 3–8 `elementos_cenario` (camadas `fundo`/`meio`/`frente`) e 3–6 `objetos` com `palavra_gatilho`, ações da Pipoca e câmera.
++  - Mínimos obrigatórios (3 objetos, 3 elementos): se a resposta vier pobre ou inválida, pede correção até 2 vezes; se ainda falhar, grava o motivo em `avisos_visuais` (aparece no painel).
++  - Layout normalizado: objetos presos à faixa segura do palco e afastados entre si; primeiro plano só nos cantos de baixo.
++- `svg_artist.py` também desenha os elementos de cenário (`viewBox 0 0 400 400`).
++- Render (`src/pipoca/render/elementos.py`): elementos rasterizados uma vez (cache) e colados com parallax por camada; camada de fundo escurecida automaticamente; objetos surgem na palavra da narração (`palavra_gatilho` + `palavras_tempo`). Custo por quadro igual ao anterior.
++- O job `ilustracoes` agora roda Diretor → SVGs dos objetos → SVGs do cenário, salvando cena a cena. Editar `prompt_visual` ou `prompt_animacao` no painel faz a cena ser dirigida de novo.
++- Cada cena continua sendo renderizada como um vídeo próprio e juntada com `concat -c copy` no final.
+diff --git a/src/pipoca/audio/polimento.py b/src/pipoca/audio/polimento.py
+index 14e4f25..6344545 100644
+--- a/src/pipoca/audio/polimento.py
++++ b/src/pipoca/audio/polimento.py
+@@ -124,13 +124,15 @@ def polir_audio_final(
+     filtros: list[str] = []
+     filtros.append(
+         f"[0:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,"
+-        f"apad=whole_dur={duracao:.3f},atrim=0:{duracao:.3f},asetpts=PTS-STARTPTS[narr]"
++        f"apad=whole_dur={duracao:.3f},atrim=0:{duracao:.3f},asetpts=PTS-STARTPTS,asplit=2[narr][narr_sc]"
+     )
+ 
+     if trilha.lower() == "nenhuma":
+         filtros.append(
+             f"[1:a]volume=0.0001,atrim=0:{duracao:.3f},asetpts=PTS-STARTPTS[music]"
+         )
++        # Sem trilha não há ducking: descarta a cópia da narração usada como sidechain.
++        filtros.append("[narr_sc]anullsink")
+     else:
+         filtros.append(
+             f"[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,"
+@@ -138,7 +140,7 @@ def polir_audio_final(
+             f"volume=0.12,asetpts=PTS-STARTPTS[music_raw]"
+         )
+         filtros.append(
+-            "[music_raw][narr]sidechaincompress=threshold=0.018:ratio=8:attack=25:release=300[music]"
++            "[music_raw][narr_sc]sidechaincompress=threshold=0.018:ratio=8:attack=25:release=300[music]"
+         )
+ 
+     mix_labels = ["[narr]", "[music]"]
+diff --git a/src/pipoca/omniroute/diretor.py b/src/pipoca/omniroute/diretor.py
+new file mode 100644
+index 0000000..5b458bf
+--- /dev/null
++++ b/src/pipoca/omniroute/diretor.py
+@@ -0,0 +1,249 @@
++"""Diretor de animação: um prompt dedicado por cena, só para cenário, objetos e movimento.
++
++O roteirista decide O QUE é dito. O diretor recebe uma cena já escrita e decide COMO ela
++aparece na tela: elementos de cenário por camada (fundo/meio/frente), 3 a 6 objetos ligados
++às palavras da narração, ações da Pipoca e câmera. Os SVGs são gerados depois pelo
++`svg_artist`, cena por cena, e cada cena continua sendo renderizada como um vídeo próprio.
++"""
++
++from __future__ import annotations
++
++import json
++import logging
++from typing import Any, get_args
++
++from pydantic import ValidationError
++
++from pipoca.omniroute.client import OmniRouteClient
++from pipoca.schema import roteiro as sch
++from pipoca.schema.roteiro import Cena
++
++logger = logging.getLogger("pipoca.diretor")
++
++MAX_CORRECOES = 2
++MIN_OBJETOS = 3
++MIN_ELEMENTOS = 3
++
++# Faixa vertical segura dos objetos, em fração do palco (y 450..950 px):
++# acima disso o objeto invade o título/subtítulo do topo.
++OBJ_Y_MIN = 0.22
++OBJ_Y_MAX = 0.82
++
++
++def _lista(tipo: Any) -> str:
++    return ", ".join(get_args(tipo))
++
++
++def montar_prompt_sistema() -> str:
++    return f"""Você é o DIRETOR DE ANIMAÇÃO do canal "Pipoca Explica" (Shorts verticais 1080x1920, mascote Pipoca: robozinho amarelo feito de uma placa ESP32 com rosto numa telinha).
++Você recebe UMA cena já roteirizada e cuida SÓ do visual: cenário rico, objetos e movimento. Não mude a narração.
++
++LAYOUT DO QUADRO (não ocupe as áreas de texto com objetos):
++- Topo (y 150–450 px): título e subtítulo. Só elementos de cenário de FUNDO podem ficar atrás.
++- Palco (y 450–950 px): objetos da explicação. Em "objetos", x e y são frações DO PALCO; use y entre {OBJ_Y_MIN} e {OBJ_Y_MAX}.
++- Legenda (y 1000–1150 px) e Pipoca (y 1150–1900 px, no x indicado por "pipoca_x").
++- Em "elementos_cenario", x e y são frações do QUADRO INTEIRO.
++
++O QUE ENTREGAR:
++1. "prompt_animacao": direção detalhada da cena (80 a 200 palavras, PT-BR): ambiente, hora do dia, iluminação, paleta, o que está no fundo, no meio e na frente, como cada objeto entra e se move e o que a Pipoca faz em cada momento da fala.
++2. "cenario": o cenário base mais adequado, um de [{_lista(sch.CenarioTipo)}].
++3. "elementos_cenario": de {MIN_ELEMENTOS} a 8 elementos que deixam o ambiente rico e específico do tema (ex.: estante de livros, janela com lua, vulcão ao longe, plantas, mesa com tubos de ensaio, nuvens).
++   Cada um: {{"descricao_visual": 1 frase concreta com forma, detalhes e cores, "camada": "fundo"|"meio"|"frente", "x": 0-1, "y": 0-1, "escala": 0.3-4, "animacao": um de [{_lista(sch.AnimacaoElemento)}], "opacidade": 0.15-1, "espelhar": bool}}.
++   - "fundo": grandes e mais escuros, longe (escala 1.5–4, opacidade 0.5–0.9), podem ficar atrás do topo.
++   - "meio": dão contexto nas laterais do palco e atrás da Pipoca (escala 0.8–2).
++   - "frente": no máximo 2, nos cantos de baixo (x < 0.18 ou x > 0.82, y > 0.85), para dar profundidade.
++4. "objetos": de {MIN_OBJETOS} a 6 objetos que ILUSTRAM a fala, espalhados pelo palco sem se sobrepor.
++   Cada um: {{"tipo": item mais próximo do catálogo (só fallback) [{_lista(sch.ObjetoTipo)}], "label": str curto, "descricao_visual": 1 frase concreta para o SVG, "palavra_gatilho": a palavra EXATA da narração em que ele aparece, "inicio": segundos (estimativa), "x": 0.05-0.95, "y": {OBJ_Y_MIN}-{OBJ_Y_MAX}, "escala": 0.5-1.6, "animacao": um de [{_lista(sch.AnimacaoObjeto)}], "cor": null ou "#RRGGBB"}}.
++   Os objetos entram em momentos diferentes, acompanhando a fala (algo novo a cada 1,5–3 s).
++5. "acoes_pipoca": 2 a 4 ações [{{"tipo": um de [{_lista(sch.AcaoPipocaTipo)}], "inicio": s, "duracao": s, "objeto": null ou tipo do catálogo, "expressao": null ou um de [{_lista(sch.Expressao)}]}}], apontando para os objetos quando eles aparecem.
++6. "planos": 1 a 3 planos de câmera [{{"tipo": um de [{_lista(sch.PlanoTipo)}], "inicio": s, "duracao": s, "alvo_x": 0-1, "alvo_y": 0-1}}].
++7. "expressao": expressão base da Pipoca, um de [{_lista(sch.Expressao)}].
++
++REGRAS: sem texto dentro dos desenhos, sem marcas, logos, personagens protegidos ou pessoas reais, sem violência gráfica. Todos os tempos dentro da duração da cena.
++Responda APENAS com um objeto JSON válido (sem markdown) com as chaves: prompt_animacao, cenario, elementos_cenario, objetos, acoes_pipoca, planos, expressao."""
++
++
++def montar_prompt_usuario(tema: str, tom: str, cena: dict[str, Any]) -> str:
++    resumo = {
++        "id": cena.get("id"),
++        "titulo_topo": cena.get("titulo_topo"),
++        "narracao": cena.get("narracao"),
++        "duracao_segundos": cena.get("duracao_segundos"),
++        "cenario_atual": cena.get("cenario"),
++        "pipoca_x": cena.get("pipoca_x", 0.5),
++        "fantasia": cena.get("fantasia"),
++        "prompt_visual": cena.get("prompt_visual"),
++        "pedido_extra_de_animacao": cena.get("prompt_animacao"),
++        "objetos_do_roteiro": [
++            {"label": o.get("label"), "descricao_visual": o.get("descricao_visual")}
++            for o in (cena.get("objetos") or [])
++        ],
++    }
++    return (
++        f"Tema do vídeo: {tema}\nTom: {tom}\n\n"
++        f"Cena:\n{json.dumps(resumo, ensure_ascii=False, indent=2)}\n\n"
++        "Se houver 'pedido_extra_de_animacao', siga-o à risca e detalhe ainda mais. "
++        "Gere a direção visual completa desta cena em JSON."
++    )
++
++
++def _extrair_json(texto: str) -> dict[str, Any]:
++    s = (texto or "").strip()
++    if s.startswith("```"):
++        s = "\n".join(ln for ln in s.splitlines() if not ln.strip().startswith("```")).strip()
++    ini, fim = s.find("{"), s.rfind("}")
++    if ini >= 0 and fim > ini:
++        s = s[ini : fim + 1]
++    data = json.loads(s)
++    if not isinstance(data, dict):
++        raise ValueError("A resposta do diretor não é um objeto JSON.")
++    return data
++
++
++def _clamp(v: Any, lo: float, hi: float, padrao: float) -> float:
++    try:
++        f = float(v)
++    except (TypeError, ValueError):
++        f = padrao
++    return max(lo, min(hi, f))
++
++
++def _espalhar_objetos(objetos: list[dict[str, Any]]) -> None:
++    """Prende os objetos na faixa segura do palco e afasta os que ficaram sobrepostos."""
++    dist_min = 0.22  # em fração do palco (aprox. 1 objeto de escala 1)
++    for o in objetos:
++        o["x"] = _clamp(o.get("x"), 0.1, 0.9, 0.5)
++        o["y"] = _clamp(o.get("y"), OBJ_Y_MIN, OBJ_Y_MAX, 0.5)
++        o["escala"] = _clamp(o.get("escala"), 0.5, 1.6, 1.0)
++    for _ in range(40):
++        mexeu = False
++        for i in range(len(objetos)):
++            for j in range(i + 1, len(objetos)):
++                a, b = objetos[i], objetos[j]
++                # o palco é 1080x500: 1 unidade em x vale ~2,16 unidades em y
++                dx = (b["x"] - a["x"]) * 2.16
++                dy = b["y"] - a["y"]
++                d = (dx * dx + dy * dy) ** 0.5
++                alvo = dist_min * (a["escala"] + b["escala"]) / 2.0 * 2.16
++                if d < alvo:
++                    mexeu = True
++                    if d < 1e-6:
++                        dx, dy, d = 1.0, 0.0, 1.0
++                    empurra = (alvo - d) / 2.0
++                    ux, uy = dx / d, dy / d
++                    a["x"] = _clamp(a["x"] - ux * empurra / 2.16, 0.1, 0.9, 0.5)
++                    b["x"] = _clamp(b["x"] + ux * empurra / 2.16, 0.1, 0.9, 0.5)
++                    a["y"] = _clamp(a["y"] - uy * empurra, OBJ_Y_MIN, OBJ_Y_MAX, 0.5)
++                    b["y"] = _clamp(b["y"] + uy * empurra, OBJ_Y_MIN, OBJ_Y_MAX, 0.5)
++        if not mexeu:
++            break
++
++
++def _ajustar_elementos(elementos: list[dict[str, Any]]) -> list[dict[str, Any]]:
++    frente = 0
++    saida: list[dict[str, Any]] = []
++    for el in elementos[:8]:
++        camada = el.get("camada") if el.get("camada") in get_args(sch.CamadaCenario) else "meio"
++        if camada == "frente":
++            frente += 1
++            if frente > 2:
++                camada = "meio"
++            else:
++                # Primeiro plano só nos cantos de baixo, para não cobrir a Pipoca nem a legenda
++                x = _clamp(el.get("x"), 0.0, 1.0, 0.05)
++                el["x"] = min(x, 0.14) if x < 0.5 else max(x, 0.86)
++                el["y"] = _clamp(el.get("y"), 0.88, 1.0, 0.94)
++        el["camada"] = camada
++        saida.append(el)
++    return saida
++
++
++def aplicar_direcao(cena: dict[str, Any], direcao: dict[str, Any]) -> dict[str, Any]:
++    """Mescla a direção na cena, normaliza o layout e devolve a cena validada (dict)."""
++    nova = json.loads(json.dumps(cena))
++    for campo in ("prompt_animacao", "cenario", "expressao"):
++        if direcao.get(campo):
++            nova[campo] = direcao[campo]
++
++    objetos = [o for o in (direcao.get("objetos") or []) if isinstance(o, dict)][:6]
++    _espalhar_objetos(objetos)
++    dur = float(nova.get("duracao_segundos") or 5.0)
++    for o in objetos:
++        o["inicio"] = _clamp(o.get("inicio"), 0.0, max(0.0, dur - 0.6), 0.0)
++        o.pop("svg", None)
++    nova["objetos"] = objetos
++
++    elementos = [e for e in (direcao.get("elementos_cenario") or []) if isinstance(e, dict)]
++    for e in elementos:
++        e.pop("svg", None)
++    nova["elementos_cenario"] = _ajustar_elementos(elementos)
++
++    if direcao.get("acoes_pipoca"):
++        nova["acoes_pipoca"] = direcao["acoes_pipoca"]
++    if direcao.get("planos"):
++        nova["planos"] = direcao["planos"]
++
++    nova["direcao_ok"] = True
++    return Cena.model_validate(nova).model_dump(mode="json")
++
++
++def _checar_minimos(cena: dict[str, Any]) -> str | None:
++    n_obj = len(cena.get("objetos") or [])
++    n_el = len(cena.get("elementos_cenario") or [])
++    faltas = []
++    if n_obj < MIN_OBJETOS:
++        faltas.append(f"a cena tem {n_obj} objeto(s), mas precisa de pelo menos {MIN_OBJETOS}")
++    if n_el < MIN_ELEMENTOS:
++        faltas.append(f"a cena tem {n_el} elemento(s) de cenário, mas precisa de pelo menos {MIN_ELEMENTOS}")
++    if not (cena.get("prompt_animacao") or "").strip():
++        faltas.append("falta o campo prompt_animacao")
++    return "; ".join(faltas) or None
++
++
++def dirigir_cena(
++    client: OmniRouteClient,
++    *,
++    modelo: str,
++    tema: str,
++    tom: str,
++    cena: dict[str, Any],
++    projeto_id: int | None = None,
++) -> dict[str, Any]:
++    """Chama o OmniRoute com o prompt dedicado da cena. Devolve a cena enriquecida (dict).
++
++    Se o modelo não cumprir os mínimos mesmo após as correções, devolve a melhor tentativa
++    válida com um aviso em `avisos_visuais`; se nenhuma tentativa for válida, devolve a cena
++    original com o aviso (o render segue com o que o roteiro já tinha).
++    """
++    mensagens: list[dict[str, str]] = [
++        {"role": "system", "content": montar_prompt_sistema()},
++        {"role": "user", "content": montar_prompt_usuario(tema, tom, cena)},
++    ]
++    melhor: dict[str, Any] | None = None
++    ultimo_erro = ""
++    for _ in range(MAX_CORRECOES + 1):
++        resposta = client.chat(mensagens, modelo, tarefa="direcao", projeto_id=projeto_id)
++        try:
++            nova = aplicar_direcao(cena, _extrair_json(resposta))
++        except (ValidationError, ValueError, json.JSONDecodeError) as exc:
++            ultimo_erro = f"O JSON não é válido: {str(exc)[:800]}"
++        else:
++            falta = _checar_minimos(nova)
++            if not falta:
++                return nova
++            melhor = nova
++            ultimo_erro = f"A direção ficou pobre demais: {falta}."
++        mensagens.append({"role": "assistant", "content": resposta})
++        mensagens.append(
++            {"role": "user", "content": f"{ultimo_erro}\nCorrija e responda de novo só com o JSON completo."}
++        )
++
++    logger.warning("Diretor não atingiu o mínimo na cena %s: %s", cena.get("id"), ultimo_erro)
++    base = melhor if melhor is not None else json.loads(json.dumps(cena))
++    avisos = list(base.get("avisos_visuais") or [])
++    avisos.append(f"Diretor de animação: {ultimo_erro}")
++    base["avisos_visuais"] = avisos
++    return base
++
++
++__all__ = ["aplicar_direcao", "dirigir_cena", "montar_prompt_sistema"]
+diff --git a/src/pipoca/omniroute/scriptwriter.py b/src/pipoca/omniroute/scriptwriter.py
+index e8ac053..1957b0c 100644
+--- a/src/pipoca/omniroute/scriptwriter.py
++++ b/src/pipoca/omniroute/scriptwriter.py
+@@ -38,6 +38,7 @@ REGRAS DE CONTEÚDO (obrigatórias):
+ - Cada cena deve ter de 3 a 6 objetos e/ou figurantes bem posicionados (nunca cenas vazias), com labels claros e cores variadas.
+ - Cada cena deve ter "prompt_visual": um prompt detalhado (80 a 200 palavras, em português) descrevendo a cena como uma ilustração vertical 9:16 estilo desenho animado: cenário, iluminação, paleta de cores, posição e expressão da Pipoca, cada objeto/figurante com forma, cor e detalhes, elementos de fundo e primeiro plano, e movimento de câmera. Sem texto na imagem, sem marcas ou personagens protegidos.
+ - O "prompt_visual" é o PROJETO da cena: escreva-o ANTES e depois derive dele os campos "cenario", "figurantes", "objetos", "planos" de câmera e a ação/expressão da Pipoca. Em cada objeto, preencha "descricao_visual" (1 frase concreta com forma, detalhes e cores do objeto real da cena — ex.: "vulcão em erupção com lava laranja brilhante e nuvem de fumaça cinza"), porque uma etapa dedicada gerará um SVG vetorial exclusivo para cada objeto; escolha em "tipo" apenas o item mais próximo do catálogo como fallback.
++- Cada cena deve ter "prompt_animacao": notas curtas de direção (30 a 80 palavras) só sobre o VISUAL: ambiente e decoração do cenário, o que entra na tela em cada palavra-chave da fala e o que a Pipoca faz. Um Diretor de animação dedicado vai expandir isso cena por cena, criando os elementos de cenário e os objetos finais.
+ 
+ FORMATO DE SAÍDA:
+ Responda APENAS com um objeto JSON válido (sem markdown, sem comentários) neste formato:
+@@ -50,6 +51,7 @@ Responda APENAS com um objeto JSON válido (sem markdown, sem comentários) nest
+       "id": str único (snake_case), "titulo_topo": str (curto, caixa alta, até 80), "subtitulo_topo": str,
+       "narracao": str (texto falado, até 600), "duracao_segundos": número entre 1 e 30,
+       "prompt_visual": str detalhado (até 1500),
++      "prompt_animacao": str com notas de direção visual (até 600),
+       "cenario": um de [{_lista(sch.CenarioTipo)}],
+       "expressao": um de [{_lista(sch.Expressao)}],
+       "fantasia": null ou um de [{_lista(sch.Fantasia)}],
+diff --git a/src/pipoca/omniroute/svg_artist.py b/src/pipoca/omniroute/svg_artist.py
+index 9a984ca..ba94258 100644
+--- a/src/pipoca/omniroute/svg_artist.py
++++ b/src/pipoca/omniroute/svg_artist.py
+@@ -40,6 +40,71 @@ def _extrair_json_obj(texto: str) -> dict[str, Any]:
+     return data
+ 
+ 
++_SYSTEM_PROMPT_CENARIO = """Você é o ilustrador de CENÁRIOS (SVG) do canal "Pipoca Explica".
++Desenhe elementos decorativos que enriquecem o fundo de uma cena de vídeo vertical 9:16 (ex.: estante com livros, janela com cortina, árvore, montanhas, nuvens, luminária, planta, mesa de laboratório).
++
++REGRAS DE DESENHO (obrigatórias):
++- Cada elemento é um `<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">...</svg>` com FUNDO TRANSPARENTE (nada de retângulo cobrindo a área toda).
++- Desenhe o elemento centralizado, ocupando bem a área x=20..380, y=20..380.
++- Estilo cartoon vetorial combinando com a mascote Pipoca, com 10 a 30 formas, detalhes (texturas simples, frisos, folhas, tijolos, reflexos) e camadas de sombra (`fill="#000000" fill-opacity="0.18"`) e brilho (`fill="#FFFFFF" fill-opacity="0.22"`).
++- Camada "fundo": cores mais escuras/dessaturadas e contorno fino (`stroke-width="2"`) para não brigar com o primeiro plano.
++- Camadas "meio" e "frente": contorno `#0B0D12` com `stroke-width="4"`, `stroke-linecap="round"`, `stroke-linejoin="round"`.
++- Cores sólidas em hexadecimal (`#RRGGBB`) coerentes com a paleta e a iluminação da cena.
++- PROIBIDO: `<text>`, `<style>`, `<defs>`, gradientes, `url(...)`, `<filter>`, `<image>`, `<script>`, logos de marcas ou personagens protegidos por direito autoral.
++- Responda APENAS com um JSON válido no formato:
++{"elementos": [{"indice": 0, "svg": "<svg viewBox=\\"0 0 400 400\\">...</svg>"}]}"""
++
++
++def _pedir_svgs(
++    client: OmniRouteClient,
++    *,
++    modelo: str,
++    sistema: str,
++    usuario: str,
++    chave: str,
++    total: int,
++    projeto_id: int | None,
++    cena_id: Any,
++) -> dict[int, str]:
++    """Faz a chamada ao OmniRoute e devolve {indice: svg_validado}."""
++    mensagens = [
++        {"role": "system", "content": sistema},
++        {"role": "user", "content": usuario},
++    ]
++    resposta = client.chat(mensagens, modelo, tarefa="ilustracoes", projeto_id=projeto_id)
++    try:
++        dados = _extrair_json_obj(resposta)
++    except (ValueError, json.JSONDecodeError) as exc:
++        logger.warning("Resposta inválida ao gerar SVGs (%s) da cena %s: %s", chave, cena_id, exc)
++        return {}
++
++    saida: dict[int, str] = {}
++    for item in dados.get(chave) or []:
++        if not isinstance(item, dict):
++            continue
++        try:
++            idx = int(item.get("indice"))
++        except (TypeError, ValueError):
++            continue
++        if not (0 <= idx < total):
++            continue
++        try:
++            saida[idx] = validar_svg(str(item.get("svg") or ""))
++        except ValueError as exc:
++            logger.info("SVG descartado cena=%s %s=%s: %s", cena_id, chave, idx, exc)
++    return saida
++
++
++def _contexto_cena(tema: str, cena: dict[str, Any]) -> str:
++    return (
++        f"Tema do vídeo: {tema}\n"
++        f"Cena: {cena.get('titulo_topo', '')} — {cena.get('narracao', '')}\n"
++        f"Cenário base: {cena.get('cenario', '')}\n"
++        f"Prompt visual da cena: {cena.get('prompt_visual') or '(não informado)'}\n"
++        f"Direção de animação da cena: {cena.get('prompt_animacao') or '(não informada)'}\n\n"
++    )
++
++
+ def gerar_svgs_cena(
+     client: OmniRouteClient,
+     *,
+@@ -69,47 +134,68 @@ def gerar_svgs_cena(
+         return 0
+ 
+     user_prompt = (
+-        f"Tema do vídeo: {tema}\n"
+-        f"Cena: {cena.get('titulo_topo', '')} — {cena.get('narracao', '')}\n"
+-        f"Prompt visual da cena: {cena.get('prompt_visual') or '(não informado)'}\n\n"
+-        f"Desenhe um SVG vetorial detalhado e expressivo para CADA objeto desta lista:\n"
+-        f"{json.dumps(alvos, ensure_ascii=False, indent=2)}\n\n"
+-        "Retorne apenas o JSON com a chave `objetos` contendo `indice` e `svg`."
++        _contexto_cena(tema, cena)
++        + "Desenhe um SVG vetorial detalhado e expressivo para CADA objeto desta lista:\n"
++        + f"{json.dumps(alvos, ensure_ascii=False, indent=2)}\n\n"
++        + "Retorne apenas o JSON com a chave `objetos` contendo `indice` e `svg`."
++    )
++    svgs = _pedir_svgs(
++        client,
++        modelo=modelo,
++        sistema=_SYSTEM_PROMPT,
++        usuario=user_prompt,
++        chave="objetos",
++        total=len(objetos),
++        projeto_id=projeto_id,
++        cena_id=cena.get("id"),
+     )
++    for idx, svg in svgs.items():
++        objetos[idx]["svg"] = svg
++    return len(svgs)
+ 
+-    mensagens = [
+-        {"role": "system", "content": _SYSTEM_PROMPT},
+-        {"role": "user", "content": user_prompt},
+-    ]
+ 
+-    resposta = client.chat(mensagens, modelo, tarefa="ilustracoes", projeto_id=projeto_id)
+-    try:
+-        dados = _extrair_json_obj(resposta)
+-    except (ValueError, json.JSONDecodeError) as exc:
+-        logger.warning("Resposta inválida ao gerar SVGs da cena %s: %s", cena.get("id"), exc)
++def gerar_svgs_elementos_cenario(
++    client: OmniRouteClient,
++    *,
++    modelo: str,
++    tema: str,
++    cena: dict[str, Any],
++    projeto_id: int | None = None,
++    forcar: bool = False,
++) -> int:
++    """Gera os SVGs dos `elementos_cenario` da cena (in-place). Retorna quantos foram atualizados."""
++    elementos = cena.get("elementos_cenario") or []
++    alvos = [
++        {
++            "indice": idx,
++            "camada": el.get("camada") or "meio",
++            "descricao_visual": el.get("descricao_visual") or "",
++        }
++        for idx, el in enumerate(elementos)
++        if forcar or not (el.get("svg") or "").strip()
++    ]
++    if not alvos:
+         return 0
+ 
+-    itens = dados.get("objetos") or []
+-    atualizados = 0
+-    for item in itens:
+-        if not isinstance(item, dict):
+-            continue
+-        try:
+-            idx = int(item.get("indice"))
+-        except (TypeError, ValueError):
+-            continue
+-        if not (0 <= idx < len(objetos)):
+-            continue
+-        svg_raw = str(item.get("svg") or "")
+-        try:
+-            svg_limpo = validar_svg(svg_raw)
+-        except ValueError as exc:
+-            logger.info("SVG descartado (fallback catálogo) cena=%s obj=%s: %s", cena.get("id"), idx, exc)
+-            continue
+-        objetos[idx]["svg"] = svg_limpo
+-        atualizados += 1
+-
+-    return atualizados
++    user_prompt = (
++        _contexto_cena(tema, cena)
++        + "Desenhe um SVG de cenário para CADA elemento desta lista (respeite a camada de cada um):\n"
++        + f"{json.dumps(alvos, ensure_ascii=False, indent=2)}\n\n"
++        + "Retorne apenas o JSON com a chave `elementos` contendo `indice` e `svg`."
++    )
++    svgs = _pedir_svgs(
++        client,
++        modelo=modelo,
++        sistema=_SYSTEM_PROMPT_CENARIO,
++        usuario=user_prompt,
++        chave="elementos",
++        total=len(elementos),
++        projeto_id=projeto_id,
++        cena_id=cena.get("id"),
++    )
++    for idx, svg in svgs.items():
++        elementos[idx]["svg"] = svg
++    return len(svgs)
+ 
+ 
+-__all__ = ["gerar_svgs_cena"]
++__all__ = ["gerar_svgs_cena", "gerar_svgs_elementos_cenario"]
+diff --git a/src/pipoca/render/elementos.py b/src/pipoca/render/elementos.py
+new file mode 100644
+index 0000000..748912b
+--- /dev/null
++++ b/src/pipoca/render/elementos.py
+@@ -0,0 +1,114 @@
++"""Elementos de cenário do Diretor de animação: SVGs por camada, com parallax e movimento leve.
++
++Cada SVG é rasterizado uma única vez (cache por SVG + tamanho) e depois só é colado no quadro,
++para o custo por quadro ficar baixo mesmo com 8 elementos na cena.
++"""
++
++from __future__ import annotations
++
++import math
++import re
++import unicodedata
++from functools import lru_cache
++
++from pipoca.render.cairo_compat import cairo
++from pipoca.schema.roteiro import CamadaCenario, Cena, ElementoCenario
++
++WIDTH = 1080
++HEIGHT = 1920
++TAMANHO_BASE = 260.0
++
++# Deslocamento de cada camada com o pan da câmera, na mesma convenção de `cenarios.py`
++# (camada distante 0.35, intermediária 0.75); a frente anda no sentido oposto e dá profundidade.
++PARALLAX: dict[str, float] = {"fundo": 0.35, "meio": 0.75, "frente": -0.25}
++
++
++@lru_cache(maxsize=96)
++def _rasterizar(svg: str, lado_px: int, espelhar: bool, escurecer: float = 0.0) -> cairo.ImageSurface | None:
++    from pipoca.render.svg_draw import desenhar_svg
++
++    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, lado_px, lado_px)
++    ctx = cairo.Context(surf)
++    ctx.translate(lado_px / 2.0, lado_px / 2.0)
++    if espelhar:
++        ctx.scale(-1.0, 1.0)
++    if not desenhar_svg(ctx, svg, tamanho=float(lado_px)):
++        return None
++    if escurecer > 0.0:
++        # Tinge o desenho de azul-noite só onde há pixels: o fundo recua e não briga com o palco
++        ctx.identity_matrix()
++        ctx.set_operator(cairo.OPERATOR_ATOP)
++        ctx.set_source_rgba(0.04, 0.06, 0.14, escurecer)
++        ctx.paint()
++    surf.flush()
++    return surf
++
++
++def _movimento(el: ElementoCenario, t: float, fase: float) -> tuple[float, float, float, float, float]:
++    """Retorna (dx, dy, rotação, escala_extra, alpha_extra)."""
++    a = el.animacao
++    if a == "flutuar":
++        return 0.0, math.sin(t * 1.6 + fase) * 12.0, 0.0, 1.0, 1.0
++    if a == "balancar":
++        return 0.0, 0.0, math.sin(t * 1.3 + fase) * 0.06, 1.0, 1.0
++    if a == "pulso":
++        return 0.0, 0.0, 0.0, 1.0 + 0.05 * math.sin(t * 3.0 + fase), 1.0
++    if a == "piscar":
++        return 0.0, 0.0, 0.0, 1.0, 0.65 + 0.35 * (0.5 + 0.5 * math.sin(t * 4.0 + fase))
++    if a == "girar":
++        return 0.0, 0.0, t * 0.5 + fase, 1.0, 1.0
++    if a == "deriva":
++        return math.sin(t * 0.35 + fase) * 40.0, 0.0, 0.0, 1.0, 1.0
++    return 0.0, 0.0, 0.0, 1.0, 1.0
++
++
++def desenhar_elementos(ctx: cairo.Context, cena: Cena, t: float, camada: CamadaCenario, cam_pan_x: float = 0.0) -> None:
++    for i, el in enumerate(cena.elementos_cenario):
++        if el.camada != camada or not el.svg:
++            continue
++        lado = max(16, int(round(TAMANHO_BASE * el.escala)))
++        surf = _rasterizar(el.svg, lado, el.espelhar, 0.45 if camada == "fundo" else 0.0)
++        if surf is None:
++            continue
++        fase = i * 1.7
++        dx, dy, rot, esc, alpha = _movimento(el, t, fase)
++        cx = el.x * WIDTH - cam_pan_x * PARALLAX[camada] + dx
++        cy = el.y * HEIGHT + dy
++        entrada = min(1.0, t / 0.35)  # surge suave junto com a cena
++        ctx.save()
++        ctx.translate(cx, cy)
++        if rot:
++            ctx.rotate(rot)
++        if esc != 1.0:
++            ctx.scale(esc, esc)
++        ctx.set_source_surface(surf, -lado / 2.0, -lado / 2.0)
++        ctx.paint_with_alpha(el.opacidade * alpha * entrada)
++        ctx.restore()
++
++
++def _normalizar(palavra: str) -> str:
++    s = unicodedata.normalize("NFKD", palavra.lower())
++    s = "".join(ch for ch in s if not unicodedata.combining(ch))
++    return re.sub(r"[^a-z0-9]", "", s)
++
++
++def resolver_gatilhos(cena: Cena) -> Cena:
++    """Usa a palavra_gatilho de cada objeto para fazê-lo surgir junto com a fala real."""
++    if not cena.palavras_tempo or not any(o.palavra_gatilho for o in cena.objetos):
++        return cena
++    palavras = [(_normalizar(p.palavra), p.inicio) for p in cena.palavras_tempo]
++    novos = []
++    for obj in cena.objetos:
++        alvo = _normalizar(obj.palavra_gatilho or "")
++        inicio = obj.inicio
++        if alvo:
++            achado = next((ini for w, ini in palavras if w == alvo), None)
++            if achado is None and len(alvo) >= 4:
++                achado = next((ini for w, ini in palavras if w.startswith(alvo) or (alvo.startswith(w) and len(w) >= 4)), None)
++            if achado is not None:
++                inicio = max(0.0, achado - 0.15)
++        novos.append(obj.model_copy(update={"inicio": inicio}) if inicio != obj.inicio else obj)
++    return cena.model_copy(update={"objetos": novos})
++
++
++__all__ = ["desenhar_elementos", "resolver_gatilhos"]
+diff --git a/src/pipoca/render/engine.py b/src/pipoca/render/engine.py
+index f9fd8e6..6a41409 100644
+--- a/src/pipoca/render/engine.py
++++ b/src/pipoca/render/engine.py
+@@ -17,6 +17,7 @@ from typing import Any
+ 
+ from pipoca.render.cairo_compat import CAIRO_BACKEND, cairo, hex_to_rgb, rounded_rect, surface_bytes
+ from pipoca.render.cenarios import desenhar_cenario, desenhar_vinheta
++from pipoca.render.elementos import desenhar_elementos, resolver_gatilhos
+ from pipoca.render.easing import clamp, ease_in_out_cubic, lerp
+ from pipoca.render.pipoca_rig import calcular_pose_pipoca, desenhar_pipoca
+ from pipoca.render.primitivas import (
+@@ -283,12 +284,15 @@ def desenhar_quadro_cena(
+     ctx.translate(-cam_cx, -cam_cy)
+ 
+     desenhar_cenario(ctx, cena.cenario, t, cam_pan_x=pan_x, w=WIDTH, h=HEIGHT)
++    desenhar_elementos(ctx, cena, t, "fundo", cam_pan_x=pan_x)
+ 
+     # Imagem de apoio opcional no palco
+     surf_apoio = _carregar_imagem_apoio(imagem_apoio_path)
+     if surf_apoio is not None:
+         _desenhar_imagem_apoio(ctx, surf_apoio, t)
+ 
++    desenhar_elementos(ctx, cena, t, "meio", cam_pan_x=pan_x)
++
+     # Figurantes genéricos no palco
+     for fig in cena.figurantes:
+         desenhar_figurante(ctx, fig, t)
+@@ -320,6 +324,9 @@ def desenhar_quadro_cena(
+         OBJETOS_REGISTRY[pose.held_object](ctx, t, None)  # type: ignore[index]
+         ctx.restore()
+ 
++    # Primeiro plano do cenário (cantos de baixo), por cima da Pipoca
++    desenhar_elementos(ctx, cena, t, "frente", cam_pan_x=pan_x)
++
+     ctx.restore()
+ 
+     # 2. Vinheta suave em espaço de tela
+@@ -376,7 +383,7 @@ def _renderizar_cena_worker(
+         except OSError:
+             pass
+ 
+-    cena = Cena.model_validate(cena_dict)
++    cena = resolver_gatilhos(Cena.model_validate(cena_dict))
+     saida_final = Path(saida_cena_str)
+     saida_final.parent.mkdir(parents=True, exist_ok=True)
+     saida_tmp = saida_final.with_suffix(".tmp.mp4")
+@@ -581,6 +588,7 @@ def renderizar_previews(
+     gerados: list[Path] = []
+ 
+     for idx, cena in enumerate(roteiro.cenas):
++        cena = resolver_gatilhos(cena)
+         t_sample = cena.duracao_segundos * 0.45
+         desenhar_quadro_cena(
+             ctx,
+diff --git a/src/pipoca/render/primitivas.py b/src/pipoca/render/primitivas.py
+index 97f06bc..cdaad1c 100644
+--- a/src/pipoca/render/primitivas.py
++++ b/src/pipoca/render/primitivas.py
+@@ -798,6 +798,10 @@ def desenhar_objeto(
+     dt = t - obj.inicio
+     px = palco_x + obj.x * palco_w
+     py = palco_y + obj.y * palco_h
++    # Nunca deixa o objeto invadir o título (acima) nem a legenda (abaixo) do palco
++    meio_lado = 95.0 * obj.escala
++    if palco_h > 2.0 * meio_lado:
++        py = clamp(py, palco_y + meio_lado, palco_y + palco_h - meio_lado)
+ 
+     enter = pop_scale(dt, duration=0.38)
+     dx, dy, rot = 0.0, 0.0, 0.0
+diff --git a/src/pipoca/schema/roteiro.py b/src/pipoca/schema/roteiro.py
+index da8ccce..380c5e7 100644
+--- a/src/pipoca/schema/roteiro.py
++++ b/src/pipoca/schema/roteiro.py
+@@ -126,6 +126,10 @@ AnimacaoObjeto = Literal[
+     "girar",
+ ]
+ 
++CamadaCenario = Literal["fundo", "meio", "frente"]
++
++AnimacaoElemento = Literal["parado", "flutuar", "balancar", "pulso", "piscar", "girar", "deriva"]
++
+ _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+ 
+ 
+@@ -176,6 +180,8 @@ class ObjetoCena(BaseModel):
+     duracao: float | None = Field(default=None, gt=0.0)
+     animacao: AnimacaoObjeto = "pop"
+     cor: str | None = None
++    # Palavra da narração que faz o objeto aparecer (sincroniza com a voz no render).
++    palavra_gatilho: str | None = Field(default=None, max_length=40)
+ 
+     @field_validator("cor")
+     @classmethod
+@@ -193,6 +199,29 @@ class ObjetoCena(BaseModel):
+         return s or None
+ 
+ 
++class ElementoCenario(BaseModel):
++    """Decoração do cenário gerada pelo Diretor de animação (SVG por camada, com parallax)."""
++
++    descricao_visual: str = Field(..., min_length=1, max_length=240)
++    camada: CamadaCenario = "meio"
++    svg: str | None = Field(default=None, max_length=12000)
++    # Posição em fração do quadro inteiro (1080x1920), não do palco.
++    x: float = Field(0.5, ge=0.0, le=1.0)
++    y: float = Field(0.5, ge=0.0, le=1.0)
++    escala: float = Field(1.0, ge=0.3, le=4.0)
++    animacao: AnimacaoElemento = "parado"
++    opacidade: float = Field(1.0, ge=0.15, le=1.0)
++    espelhar: bool = False
++
++    @field_validator("svg")
++    @classmethod
++    def _normalizar_svg(cls, v: str | None) -> str | None:
++        if v is None:
++            return None
++        s = v.strip()
++        return s or None
++
++
+ class PalavraTempo(BaseModel):
+     palavra: str = Field(..., min_length=1)
+     inicio: float = Field(..., ge=0.0)
+@@ -212,6 +241,8 @@ class Cena(BaseModel):
+     narracao: str = Field(..., min_length=1, max_length=600)
+     imagem_apoio: str | None = Field(default=None, max_length=500)
+     prompt_visual: str | None = Field(default=None, max_length=1500)
++    # Prompt dedicado só aos detalhes de cenário, objetos e animação (usado pelo Diretor de animação).
++    prompt_animacao: str | None = Field(default=None, max_length=2500)
+     duracao_segundos: float = Field(..., ge=1.0, le=30.0)
+     cenario: CenarioTipo = "noite_magica"
+     expressao: Expressao = "explicando"
+@@ -221,6 +252,9 @@ class Cena(BaseModel):
+     acoes_pipoca: list[AcaoPipoca] = Field(default_factory=list)
+     figurantes: list[Figurante] = Field(default_factory=list)
+     objetos: list[ObjetoCena] = Field(default_factory=list)
++    elementos_cenario: list[ElementoCenario] = Field(default_factory=list, max_length=14)
++    direcao_ok: bool = False
++    avisos_visuais: list[str] = Field(default_factory=list)
+     transicao_saida: TransicaoTipo = "corte"
+     duracao_transicao: float = Field(0.45, ge=0.15, le=1.2)
+     incerto: bool = False
+diff --git a/src/pipoca/web/app.py b/src/pipoca/web/app.py
+index 03dd69e..632c411 100644
+--- a/src/pipoca/web/app.py
++++ b/src/pipoca/web/app.py
+@@ -86,10 +86,14 @@ def aplicar_edicoes(roteiro: dict[str, Any], form: dict[str, Any]) -> dict[str,
+         if campo in form:
+             novo[campo] = str(form[campo]).strip()
+     for i, cena in enumerate(novo.get("cenas", [])):
+-        for campo in ("titulo_topo", "subtitulo_topo", "narracao", "prompt_visual", "cenario", "expressao"):
++        for campo in ("titulo_topo", "subtitulo_topo", "narracao", "prompt_visual", "prompt_animacao", "cenario", "expressao"):
+             chave = f"cena_{i}_{campo}"
+             if chave in form:
+-                cena[campo] = str(form[chave]).strip()
++                valor = str(form[chave]).strip()
++                # Mudou o que a cena mostra: o Diretor de animação precisa refazer esta cena.
++                if campo in ("prompt_visual", "prompt_animacao") and valor != (cena.get(campo) or ""):
++                    cena["direcao_ok"] = False
++                cena[campo] = valor
+         chave = f"cena_{i}_duracao_segundos"
+         if chave in form:
+             cena["duracao_segundos"] = float(str(form[chave]).replace(",", "."))
+@@ -503,9 +507,10 @@ def create_app(
+         cenas_ids = [str(c["id"]) for c in cenas]
+         if cenas_ids:
+             falta_svg = any(
+-                not (o.get("svg") or "").strip()
++                not c.get("direcao_ok")
++                or any(not (o.get("svg") or "").strip() for o in (c.get("objetos") or []))
++                or any(not (e.get("svg") or "").strip() for e in (c.get("elementos_cenario") or []))
+                 for c in cenas
+-                for o in (c.get("objetos") or [])
+             )
+             if falta_svg:
+                 db.enfileirar_ilustracoes(projeto_id, versao=int(versao["versao"]), forcar=False)
+diff --git a/src/pipoca/web/templates/projeto_detalhe.html b/src/pipoca/web/templates/projeto_detalhe.html
+index 98abeab..e964156 100644
+--- a/src/pipoca/web/templates/projeto_detalhe.html
++++ b/src/pipoca/web/templates/projeto_detalhe.html
+@@ -81,6 +81,13 @@
+         <textarea id="pv_{{ i }}" name="cena_{{ i }}_prompt_visual" rows="5" {{ '' if editavel else 'readonly' }}>{{ c.prompt_visual or '' }}</textarea>
+       </label>
+       <button type="button" class="btn btn-secondary btn-sm" data-copy-from="#pv_{{ i }}">Copiar prompt</button>
++      <label>Direção de animação (só cenário, objetos e movimento — o Diretor detalha a partir daqui)
++        <textarea name="cena_{{ i }}_prompt_animacao" rows="5" placeholder="Ex.: biblioteca à noite, velas acesas, livros flutuando; a varinha aparece quando ela fala 'feitiço'..." {{ '' if editavel else 'readonly' }}>{{ c.prompt_animacao or '' }}</textarea>
++      </label>
++      <p class="muted">
++        {% if c.direcao_ok %}🎬 Dirigida: {{ (c.elementos_cenario or [])|length }} elemento(s) de cenário, {{ (c.objetos or [])|length }} objeto(s).{% else %}🎬 Ainda não passou pelo Diretor de animação.{% endif %}
++      </p>
++      {% for a in (c.avisos_visuais or []) %}<p class="badge badge-warn"><span class="dot"></span>{{ a }}</p>{% endfor %}
+       <div class="cena-linha">
+         <label>Duração (s) <input type="number" step="0.5" min="1" max="30" name="cena_{{ i }}_duracao_segundos" value="{{ c.duracao_segundos }}" {{ '' if editavel else 'readonly' }}></label>
+         <label>Cenário
+@@ -150,7 +157,7 @@
+   <div class="acoes-roteiro">
+     <form method="post" action="/projetos/{{ projeto.id }}/ilustracoes/gerar">
+       <input type="hidden" name="versao" value="{{ versao_atual.versao }}">
+-      <button class="btn btn-primary" type="submit">✨ Gerar ilustrações SVG</button>
++      <button class="btn btn-primary" type="submit">🎬 Dirigir cenas + gerar SVGs</button>
+     </form>
+     <form method="post" action="/projetos/{{ projeto.id }}/roteiro/aprovar">
+       <input type="hidden" name="versao" value="{{ versao_atual.versao }}">
+diff --git a/src/pipoca/worker/runner.py b/src/pipoca/worker/runner.py
+index 62b102b..20bcd86 100644
+--- a/src/pipoca/worker/runner.py
++++ b/src/pipoca/worker/runner.py
+@@ -15,7 +15,8 @@ from pipoca.db.database import AI_JOB_TYPES, HEAVY_RENDER_JOB_TYPES, Database, u
+ from pipoca.omniroute.client import OmniRouteClient, OmniRouteIndisponivel
+ from pipoca.omniroute.health import OmniRouteStatus, check_omniroute_sync
+ from pipoca.omniroute.scriptwriter import gerar_roteiro
+-from pipoca.omniroute.svg_artist import gerar_svgs_cena
++from pipoca.omniroute.diretor import dirigir_cena
++from pipoca.omniroute.svg_artist import gerar_svgs_cena, gerar_svgs_elementos_cenario
+ from pipoca.worker.cleanup import limpar_intermediarios_expirados
+ from pipoca.worker.producao import executar_narracao, executar_render, executar_transcricao
+ from pipoca.worker.publicacao import executar_capa, executar_publicacao
+@@ -196,21 +197,43 @@ def executar_ilustracoes(
+     client = client_factory(settings, db)
+     modelo = runtime_cfg.get("modelo_roteiro") or settings.modelo_roteiro
+ 
++    tom = str(roteiro.get("tom") or "curioso")
+     total = 0
+     for idx in indices:
+-        if 0 <= idx < len(cenas):
+-            total += gerar_svgs_cena(
++        if not (0 <= idx < len(cenas)):
++            continue
++        cena = cenas[idx]
++        # 1) Diretor de animação: um prompt dedicado só para cenário, objetos e movimento.
++        if forcar or not cena.get("direcao_ok"):
++            cena = dirigir_cena(
+                 client,
+                 modelo=modelo,
+                 tema=projeto["tema"],
+-                cena=cenas[idx],
++                tom=tom,
++                cena=cena,
+                 projeto_id=projeto_id,
+-                forcar=forcar,
+             )
+-
+-    if total > 0:
++            cenas[idx] = cena
++            total += 1
++        # 2) SVGs exclusivos dos objetos e dos elementos de cenário desta cena.
++        total += gerar_svgs_cena(
++            client, modelo=modelo, tema=projeto["tema"], cena=cena, projeto_id=projeto_id, forcar=forcar
++        )
++        total += gerar_svgs_elementos_cenario(
++            client, modelo=modelo, tema=projeto["tema"], cena=cena, projeto_id=projeto_id, forcar=forcar
++        )
++        avisos = [a for a in (cena.get("avisos_visuais") or []) if a.startswith("Diretor")]
++        sem_svg = [o.get("label") or o.get("tipo") for o in (cena.get("objetos") or []) if not o.get("svg")]
++        if sem_svg:
++            avisos.append("Sem desenho próprio (vai usar ícone do catálogo): " + ", ".join(map(str, sem_svg)))
++        el_sem_svg = sum(1 for e in (cena.get("elementos_cenario") or []) if not e.get("svg"))
++        if el_sem_svg:
++            avisos.append(f"{el_sem_svg} elemento(s) de cenário sem desenho (não vão aparecer).")
++        cena["avisos_visuais"] = avisos
++        # Salva a cada cena: se o OmniRoute cair no meio, o que já foi feito não se perde.
+         db.atualizar_conteudo_versao_roteiro(int(versao_row["id"]), roteiro)
+-    logger.info("Ilustrações SVG concluídas (projeto #%s): %s objeto(s) atualizado(s).", projeto_id, total)
++
++    logger.info("Direção + ilustrações concluídas (projeto #%s): %s atualização(ões).", projeto_id, total)
+ 
+ 
+ def run_worker() -> None:
+diff --git a/tests/test_diretor.py b/tests/test_diretor.py
+new file mode 100644
+index 0000000..cc78f10
+--- /dev/null
++++ b/tests/test_diretor.py
+@@ -0,0 +1,116 @@
++"""Testes do Diretor de animação (prompt dedicado por cena) e da renderização dos elementos de cenário."""
++
++from __future__ import annotations
++
++import json
++from typing import Any
++
++from pipoca.omniroute.diretor import OBJ_Y_MIN, aplicar_direcao, dirigir_cena
++from pipoca.render.cairo_compat import cairo
++from pipoca.render.elementos import resolver_gatilhos
++from pipoca.render.engine import desenhar_quadro_cena
++from pipoca.schema.roteiro import Cena
++
++SVG_ARVORE = (
++    '<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">'
++    '<rect x="180" y="220" width="40" height="160" fill="#7A4E2D" stroke="#0B0D12" stroke-width="4"/>'
++    '<circle cx="200" cy="170" r="120" fill="#3FA34D" stroke="#0B0D12" stroke-width="4"/>'
++    '<circle cx="160" cy="130" r="30" fill="#FFFFFF" fill-opacity="0.22"/>'
++    "</svg>"
++)
++
++
++def cena_base() -> dict[str, Any]:
++    return {
++        "id": "cena_1",
++        "titulo_topo": "VULCÃO",
++        "subtitulo_topo": "Por dentro",
++        "narracao": "A lava sobe pela pressão!",
++        "duracao_segundos": 5.0,
++        "cenario": "laboratorio",
++        "expressao": "explicando",
++        "objetos": [{"tipo": "planeta", "label": "Vulcão", "x": 0.5, "y": 0.5}],
++    }
++
++
++def direcao_boa() -> dict[str, Any]:
++    return {
++        "prompt_animacao": "Laboratório à noite com bancadas, tubos de ensaio borbulhando e um vulcão de maquete.",
++        "cenario": "laboratorio",
++        "expressao": "explicando",
++        "elementos_cenario": [
++            {"descricao_visual": "estante com frascos", "camada": "fundo", "x": 0.2, "y": 0.3, "escala": 2.5, "opacidade": 0.7},
++            {"descricao_visual": "janela com lua", "camada": "fundo", "x": 0.8, "y": 0.2, "escala": 2.0},
++            {"descricao_visual": "bancada com tubos", "camada": "meio", "x": 0.85, "y": 0.62, "animacao": "pulso"},
++            {"descricao_visual": "planta no vaso", "camada": "frente", "x": 0.4, "y": 0.5, "escala": 1.4},
++        ],
++        "objetos": [
++            # Dois objetos no mesmo lugar e um em cima do título: o diretor precisa arrumar
++            {"tipo": "planeta", "label": "Vulcão", "descricao_visual": "vulcão", "palavra_gatilho": "lava", "x": 0.5, "y": 0.0},
++            {"tipo": "seta", "label": "Sobe", "descricao_visual": "seta", "palavra_gatilho": "sobe", "x": 0.5, "y": 0.5},
++            {"tipo": "engrenagem", "label": "Pressão", "descricao_visual": "manômetro", "palavra_gatilho": "pressão", "x": 0.5, "y": 0.5},
++        ],
++        "acoes_pipoca": [{"tipo": "apontar_cima", "inicio": 1.0, "duracao": 1.5}],
++        "planos": [{"tipo": "zoom_in", "inicio": 0.0, "duracao": 5.0}],
++    }
++
++
++class _FakeClient:
++    def __init__(self, respostas: list[str]) -> None:
++        self._respostas = list(respostas)
++        self.chamadas: list[dict] = []
++
++    def chat(self, mensagens, modelo, *, tarefa="", projeto_id=None) -> str:
++        self.chamadas.append({"tarefa": tarefa, "mensagens": list(mensagens)})
++        return self._respostas.pop(0)
++
++
++def test_aplicar_direcao_arruma_layout() -> None:
++    nova = aplicar_direcao(cena_base(), direcao_boa())
++    assert nova["direcao_ok"] is True
++    objs = nova["objetos"]
++    assert len(objs) == 3
++    assert all(o["y"] >= OBJ_Y_MIN for o in objs), "objeto não pode invadir o título"
++    posicoes = {(round(o["x"], 2), round(o["y"], 2)) for o in objs}
++    assert len(posicoes) == 3, "objetos sobrepostos devem ser afastados"
++    frente = [e for e in nova["elementos_cenario"] if e["camada"] == "frente"]
++    assert frente and all(e["y"] >= 0.88 and (e["x"] <= 0.14 or e["x"] >= 0.86) for e in frente)
++
++
++def test_dirigir_cena_pede_correcao_quando_cena_fica_pobre() -> None:
++    pobre = dict(direcao_boa(), objetos=direcao_boa()["objetos"][:1])
++    fake = _FakeClient([json.dumps(pobre), json.dumps(direcao_boa())])
++    nova = dirigir_cena(fake, modelo="m", tema="Vulcões", tom="curioso", cena=cena_base())
++    assert len(fake.chamadas) == 2
++    assert "pelo menos 3" in fake.chamadas[1]["mensagens"][-1]["content"]
++    assert len(nova["objetos"]) == 3 and not nova.get("avisos_visuais")
++
++
++def test_dirigir_cena_resposta_invalida_mantem_cena_com_aviso() -> None:
++    fake = _FakeClient(["isso não é json"] * 3)
++    nova = dirigir_cena(fake, modelo="m", tema="Vulcões", tom="curioso", cena=cena_base())
++    assert nova["objetos"][0]["label"] == "Vulcão"
++    assert not nova.get("direcao_ok")
++    assert nova["avisos_visuais"]
++
++
++def test_gatilho_sincroniza_objeto_com_a_fala_e_quadro_renderiza() -> None:
++    dados = aplicar_direcao(cena_base(), direcao_boa())
++    for e in dados["elementos_cenario"]:
++        e["svg"] = SVG_ARVORE
++    dados["palavras_tempo"] = [
++        {"palavra": "A", "inicio": 0.0, "fim": 0.2},
++        {"palavra": "lava", "inicio": 0.3, "fim": 0.7},
++        {"palavra": "sobe", "inicio": 0.8, "fim": 1.2},
++        {"palavra": "pela", "inicio": 1.3, "fim": 1.5},
++        {"palavra": "pressão!", "inicio": 1.6, "fim": 2.4},
++    ]
++    cena = resolver_gatilhos(Cena.model_validate(dados))
++    inicios = [round(o.inicio, 2) for o in cena.objetos]
++    assert inicios == [0.15, 0.65, 1.45]
++
++    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1080, 1920)
++    ctx = cairo.Context(surf)
++    desenhar_quadro_cena(ctx, cena=cena, fantasia="nenhuma", t=2.5)
++    surf.flush()
++    assert any(b != 0 for b in bytes(surf.get_data())[:4000])
+diff --git a/tests/test_svg_objetos.py b/tests/test_svg_objetos.py
+index 5c1a763..ba51feb 100644
+--- a/tests/test_svg_objetos.py
++++ b/tests/test_svg_objetos.py
+@@ -127,7 +127,15 @@ def test_worker_gera_ilustracoes_svg_e_painel_exibe(tmp_path: Path) -> None:
+     )
+     assert resp.status_code == 303
+ 
+-    fake_ai = _FakeClient([json.dumps({"objetos": [{"indice": 0, "svg": SVG_VULCAO}]})])
++    from test_diretor import direcao_boa
++
++    fake_ai = _FakeClient(
++        [
++            json.dumps(direcao_boa()),
++            json.dumps({"objetos": [{"indice": i, "svg": SVG_VULCAO} for i in range(3)]}),
++            json.dumps({"elementos": [{"indice": i, "svg": SVG_VULCAO} for i in range(4)]}),
++        ]
++    )
+     status = process_one_job(db, cfg, omniroute_checker=_online, client_factory=lambda *_: fake_ai)
+     assert status == "concluido"
+ 
+@@ -138,4 +146,6 @@ def test_worker_gera_ilustracoes_svg_e_painel_exibe(tmp_path: Path) -> None:
+ 
+     html = client.get(f"/projetos/{p['id']}").text
+     assert "data:image/svg+xml;utf8," in html
+-    assert "Gerar ilustrações SVG" in html
++    assert "Dirigir cenas + gerar SVGs" in html
++    assert [c["tarefa"] for c in fake_ai.chamadas] == ["direcao", "ilustracoes", "ilustracoes"]
++    assert all(e["svg"].startswith("<svg") for e in atualizado["cenas"][0]["elementos_cenario"])
+-- 
+2.43.0
+

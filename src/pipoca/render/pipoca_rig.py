@@ -1,8 +1,8 @@
 """Rig vetorial em camadas da mascote Pipoca ("A Telinha") e exportação RGB565 para ESP32.
 
-Fiel aos PNGs de referência em assets/pipoca/:
-- Corpo amarelo #F5C542 com borda #C3921A, 4 rebites nos cantos e fenda inferior.
-- Tela #0B0D12, olhos e boca ciano #3FD0E8, bochechas #F49AB8, pernas #5A6074, LED rosa.
+Fiel ao PNG oficial em assets/pipoca/pipocaOficial.png e às expressões em assets/pipoca/Expressões@1x.png:
+- Corpo amarelo plano #F5C542 com borda #C3921A, sem antena, 4 rebites nos cantos e fenda inferior.
+- Tela plana #0B0D12, olhos e boca ciano #3FD0E8, bochechas #F49AB8, braços #F5C542 sem contorno atrás do corpo, pernas e pés #5A6074.
 """
 
 from __future__ import annotations
@@ -271,19 +271,19 @@ def desenhar_rosto_pipoca(
     # Normaliza para espaço de tela 250x190
     ctx.scale(sw / 250.0, sh / 190.0)
 
-    eye_x = 48.0
-    eye_y = -10.0
-    cheek_x = 76.0
-    cheek_y = 14.0
-    mouth_y = 26.0
+    eye_x = 46.0
+    eye_y = -4.0
+    cheek_x = 77.0
+    cheek_y = 20.0
+    mouth_y = 32.0
 
-    # Bochechas rosas (sempre presentes, levemente mais fortes quando rindo/feliz)
-    cheek_alpha = 0.95 if expressao in ("feliz", "rindo") else 0.85
+    # Bochechas rosas (fiéis ao pipocaOficial.png e Expressões@1x.png)
+    cheek_alpha = 1.0 if expressao in ("feliz", "rindo") else 0.9
     ctx.set_source_rgba(*hex_to_rgba(COR_ROSA, cheek_alpha))
     for sign in (-1.0, 1.0):
         ctx.save()
         ctx.translate(sign * cheek_x, cheek_y)
-        ctx.scale(14.5, 7.5)
+        ctx.scale(14.0, 7.5)
         ctx.arc(0.0, 0.0, 1.0, 0.0, math.tau)
         ctx.restore()
         ctx.fill()
@@ -292,28 +292,21 @@ def desenhar_rosto_pipoca(
     ctx.set_line_join(cairo.LINE_JOIN_ROUND)
 
     def _glow_stroke(width: float) -> None:
-        # Halo ciano suave + traço principal nítido
-        ctx.set_source_rgba(*hex_to_rgba(COR_CIANO, 0.22))
-        ctx.set_line_width(width + 7.0)
-        ctx.stroke_preserve()
         ctx.set_source_rgb(*hex_to_rgb(COR_CIANO))
         ctx.set_line_width(width)
         ctx.stroke()
 
     def _glow_fill() -> None:
-        ctx.set_source_rgba(*hex_to_rgba(COR_CIANO, 0.20))
-        ctx.set_line_width(6.0)
-        ctx.stroke_preserve()
         ctx.set_source_rgb(*hex_to_rgb(COR_CIANO))
         ctx.fill()
 
     def _draw_arc_eye(ex: float, ey: float, upward: bool = True) -> None:
         ctx.new_path()
         if upward:
-            ctx.arc(ex, ey + 10.0, 22.0, math.pi * 1.15, math.pi * 1.85)
+            ctx.arc(ex, ey + 11.0, 23.0, math.pi * 1.15, math.pi * 1.85)
         else:
-            ctx.arc(ex, ey - 10.0, 22.0, math.pi * 0.15, math.pi * 0.85)
-        _glow_stroke(11.0)
+            ctx.arc(ex, ey - 11.0, 23.0, math.pi * 0.15, math.pi * 0.85)
+        _glow_stroke(10.5)
 
     def _draw_round_eye(ex: float, ey: float, r: float) -> None:
         if piscando:
@@ -335,8 +328,8 @@ def desenhar_rosto_pipoca(
         _draw_arc_eye(eye_x, eye_y, upward=True)
         # Sorriso suave em U
         ctx.new_path()
-        ctx.arc(0.0, mouth_y - 8.0, 16.0, math.pi * 0.18, math.pi * 0.82)
-        _glow_stroke(8.5)
+        ctx.arc(0.0, mouth_y - 7.0, 15.0, math.pi * 0.18, math.pi * 0.82)
+        _glow_stroke(7.5)
 
     elif expressao == "explicando":
         _draw_round_eye(-eye_x, eye_y, 15.5)
@@ -460,64 +453,57 @@ def _desenhar_braco(
     modo: str,
     phase: float,
 ) -> tuple[float, float]:
-    """Desenha um braço curvo amarelo com mão redonda e retorna a posição (hx, hy) da mão."""
+    """Desenha um braço curvo amarelo plano (#F5C542) com mão redonda e retorna a posição (hx, hy)."""
     sign = -1.0 if lado == "left" else 1.0
-    sx = sign * 162.0
-    sy = -238.0
+    sx = sign * 158.0
+    sy = -252.0 if modo in ("wave", "up", "point_up", "shock") else -236.0
 
     if modo == "wave":
-        wiggle = math.sin(phase) * 18.0
-        cx, cy = sign * 218.0, -255.0
-        hx, hy = sign * (228.0 + wiggle * 0.45), -332.0 + wiggle * 0.5
+        wiggle = math.sin(phase) * 14.0
+        cx, cy = sign * 195.0, -280.0
+        hx, hy = sign * (205.0 + wiggle * 0.4), -338.0 + wiggle * 0.45
     elif modo == "point_up":
-        cx, cy = sign * 215.0, -290.0
-        hx, hy = sign * 195.0, -395.0 + math.sin(phase) * 6.0
+        cx, cy = sign * 208.0, -305.0
+        hx, hy = sign * 195.0, -405.0 + math.sin(phase) * 6.0
     elif modo == "point_left":
-        cx, cy = -225.0, -255.0
-        hx, hy = -280.0, -278.0 + math.sin(phase) * 5.0
+        cx, cy = -218.0, -252.0
+        hx, hy = -272.0, -276.0 + math.sin(phase) * 5.0
     elif modo == "point_right":
-        cx, cy = 225.0, -255.0
-        hx, hy = 280.0, -278.0 + math.sin(phase) * 5.0
+        cx, cy = 218.0, -252.0
+        hx, hy = 272.0, -276.0 + math.sin(phase) * 5.0
     elif modo == "up":
-        cx, cy = sign * 215.0, -295.0
-        hx, hy = sign * 222.0, -368.0 + math.sin(phase) * 10.0
+        cx, cy = sign * 206.0, -300.0
+        hx, hy = sign * 214.0, -372.0 + math.sin(phase) * 10.0
     elif modo == "shock":
-        cx, cy = sign * 220.0, -290.0
-        hx, hy = sign * 238.0, -352.0
+        cx, cy = sign * 210.0, -295.0
+        hx, hy = sign * 226.0, -356.0
     elif modo == "chin":
-        cx, cy = sign * 210.0, -185.0
-        hx, hy = sign * 92.0, -155.0
+        cx, cy = sign * 206.0, -190.0
+        hx, hy = sign * 92.0, -162.0
     elif modo == "hold":
-        cx, cy = sign * 215.0, -220.0
-        hx, hy = sign * 235.0, -295.0
+        cx, cy = sign * 206.0, -230.0
+        hx, hy = sign * 224.0, -302.0
     elif modo == "walk":
         swing = math.sin(phase) * (24.0 if lado == "left" else -24.0)
-        cx, cy = sign * 204.0, -205.0 + swing * 0.3
-        hx, hy = sign * (212.0 + swing * 0.2), -158.0 + swing
+        cx, cy = sign * 198.0, -210.0 + swing * 0.3
+        hx, hy = sign * (206.0 + swing * 0.2), -162.0 + swing
     elif modo == "explain":
-        bob = math.sin(phase * 1.2) * 14.0
-        cx, cy = sign * 212.0, -238.0
-        hx, hy = sign * 226.0, -292.0 + bob
-    else:  # "down"
-        cx, cy = sign * 206.0, -210.0
-        hx, hy = sign * 214.0, -156.0 + math.sin(phase * 0.6) * 4.0
+        bob = math.sin(phase * 1.2) * 12.0
+        cx, cy = sign * 204.0, -264.0
+        hx, hy = sign * 214.0, -318.0 + bob
+    else:  # "down" (pose padrão do braço esquerdo no pipocaOficial.png)
+        cx, cy = sign * 192.0, -214.0
+        hx, hy = sign * 204.0, -162.0 + math.sin(phase * 0.6) * 4.0
 
     ctx.save()
     ctx.set_line_cap(cairo.LINE_CAP_ROUND)
-    # Contorno sutil dourado escuro para recorte em fundos claros
     ctx.move_to(sx, sy)
     ctx.curve_to(cx, cy, cx, cy, hx, hy)
-    ctx.set_source_rgb(*hex_to_rgb(COR_BORDA))
-    ctx.set_line_width(25.0)
-    ctx.stroke_preserve()
     ctx.set_source_rgb(*hex_to_rgb(COR_CORPO))
-    ctx.set_line_width(20.0)
+    ctx.set_line_width(22.0)
     ctx.stroke()
 
-    # Mão redonda
-    ctx.set_source_rgb(*hex_to_rgb(COR_BORDA))
-    ctx.arc(hx, hy, 18.0, 0.0, math.tau)
-    ctx.fill()
+    # Mão redonda plana (#F5C542, fiel ao pipocaOficial.png)
     ctx.set_source_rgb(*hex_to_rgb(COR_CORPO))
     ctx.arc(hx, hy, 15.5, 0.0, math.tau)
     ctx.fill()
@@ -533,7 +519,7 @@ def _desenhar_fantasia(ctx: cairo.Context, fantasia: Fantasia) -> None:
     ctx.save()
     if fantasia == "bruxinha":
         # Chapéu de bruxinha genérico roxo com aba curva, faixa dourada e estrelinha
-        ctx.translate(0.0, -384.0)
+        ctx.translate(0.0, -399.0)
         ctx.rotate(-0.07)
         # Aba
         ctx.save()
@@ -575,7 +561,7 @@ def _desenhar_fantasia(ctx: cairo.Context, fantasia: Fantasia) -> None:
 
     elif fantasia == "cientista":
         # Óculos de proteção de laboratório na testa
-        ctx.translate(0.0, -376.0)
+        ctx.translate(0.0, -391.0)
         ctx.set_source_rgb(*hex_to_rgb("#3A4054"))
         rounded_rect(ctx, -110.0, -22.0, 220.0, 18.0, 8.0)
         ctx.fill()
@@ -592,7 +578,7 @@ def _desenhar_fantasia(ctx: cairo.Context, fantasia: Fantasia) -> None:
 
     elif fantasia == "detetive":
         # Quepe deerstalker marrom genérico
-        ctx.translate(0.0, -384.0)
+        ctx.translate(0.0, -399.0)
         ctx.save()
         ctx.scale(128.0, 22.0)
         ctx.arc(0.0, 0.0, 1.0, 0.0, math.tau)
@@ -610,7 +596,7 @@ def _desenhar_fantasia(ctx: cairo.Context, fantasia: Fantasia) -> None:
 
     elif fantasia == "pirata":
         # Chapéu pirata escuro com borda dourada
-        ctx.translate(0.0, -384.0)
+        ctx.translate(0.0, -399.0)
         ctx.new_path()
         ctx.move_to(-135.0, -6.0)
         ctx.curve_to(-100.0, -90.0, -45.0, -92.0, 0.0, -88.0)
@@ -630,22 +616,22 @@ def _desenhar_fantasia(ctx: cairo.Context, fantasia: Fantasia) -> None:
     elif fantasia == "astronauta":
         # Capacete bolha translúcido ao redor do corpo
         ctx.set_source_rgba(0.65, 0.90, 1.0, 0.14)
-        ctx.arc(0.0, -248.0, 212.0, 0.0, math.tau)
+        ctx.arc(0.0, -256.5, 214.0, 0.0, math.tau)
         ctx.fill()
         ctx.set_source_rgba(0.80, 0.95, 1.0, 0.55)
         ctx.set_line_width(6.0)
-        ctx.arc(0.0, -248.0, 212.0, 0.0, math.tau)
+        ctx.arc(0.0, -256.5, 214.0, 0.0, math.tau)
         ctx.stroke()
         # Reflexo curvo no vidro
         ctx.set_source_rgba(1.0, 1.0, 1.0, 0.55)
         ctx.set_line_width(10.0)
         ctx.set_line_cap(cairo.LINE_CAP_ROUND)
-        ctx.arc(0.0, -248.0, 185.0, math.pi * 1.12, math.pi * 1.38)
+        ctx.arc(0.0, -256.5, 187.0, math.pi * 1.12, math.pi * 1.38)
         ctx.stroke()
 
     elif fantasia == "chef":
         # Chapéu toque branco fofo
-        ctx.translate(0.0, -384.0)
+        ctx.translate(0.0, -399.0)
         ctx.set_source_rgb(0.96, 0.96, 0.98)
         for bx, by, br in ((-56.0, -68.0, 42.0), (0.0, -86.0, 50.0), (56.0, -68.0, 42.0)):
             ctx.arc(bx, by, br, 0.0, math.tau)
@@ -659,7 +645,7 @@ def _desenhar_fantasia(ctx: cairo.Context, fantasia: Fantasia) -> None:
 
     elif fantasia == "explorador":
         # Mochila leve e chapéu de explorador genérico
-        ctx.translate(0.0, -360.0)
+        ctx.translate(0.0, -375.0)
         ctx.set_source_rgb(*hex_to_rgb("#5A6B45"))
         rounded_rect(ctx, -88.0, -70.0, 176.0, 54.0, 26.0)
         ctx.fill()
@@ -676,7 +662,7 @@ def _desenhar_fantasia(ctx: cairo.Context, fantasia: Fantasia) -> None:
 
 
 def desenhar_pipoca(ctx: cairo.Context, pose: PipocaPose) -> tuple[float, float]:
-    """Desenha a mascote Pipoca completa na cena e retorna a posição (hx, hy) da mão direita em coordenadas globais."""
+    """Desenha a mascote Pipoca oficial na cena e retorna a posição (hx, hy) da mão direita em coordenadas globais."""
     ctx.save()
 
     # 1. Sombra no chão (fica fixa no ground_y e encolhe quando Pipoca pula)
@@ -684,8 +670,8 @@ def desenhar_pipoca(ctx: cairo.Context, pose: PipocaPose) -> tuple[float, float]
     shadow_scale = clamp(1.0 - altura_pulo / 260.0, 0.45, 1.0)
     shadow_alpha = clamp(0.42 - altura_pulo / 420.0, 0.14, 0.42)
     ctx.save()
-    ctx.translate(pose.x, pose.ground_y)
-    ctx.scale(132.0 * pose.scale * shadow_scale, 20.0 * pose.scale * shadow_scale)
+    ctx.translate(pose.x, pose.ground_y + 10.0 * pose.scale)
+    ctx.scale(142.0 * pose.scale * shadow_scale, 16.0 * pose.scale * shadow_scale)
     ctx.set_source_rgba(0.0, 0.0, 0.0, shadow_alpha)
     ctx.arc(0.0, 0.0, 1.0, 0.0, math.tau)
     ctx.fill()
@@ -696,9 +682,9 @@ def desenhar_pipoca(ctx: cairo.Context, pose: PipocaPose) -> tuple[float, float]
     ctx.scale(pose.scale * pose.scale_x, pose.scale * pose.scale_y)
     ctx.rotate(pose.tilt_rad)
 
-    # 2. Pernas e pés (#5A6074)
+    # 2. Pernas e pés planos (#5A6074, fiéis ao pipocaOficial.png)
     for idx, sign in enumerate((-1.0, 1.0)):
-        lx = sign * 58.0
+        lx = sign * 60.0
         lift = 0.0
         swing = 0.0
         if pose.walking:
@@ -708,101 +694,57 @@ def desenhar_pipoca(ctx: cairo.Context, pose: PipocaPose) -> tuple[float, float]
 
         ctx.save()
         ctx.translate(lx + swing, -lift)
-        # Perna vertical
         ctx.set_source_rgb(*hex_to_rgb(COR_PERNAS))
-        rounded_rect(ctx, -15.0, -112.0, 30.0, 98.0, 8.0)
-        ctx.fill()
-        # Sombra sutil no topo da perna sob o corpo
-        ctx.set_source_rgba(*hex_to_rgba(COR_PERNAS_SOMBRA, 0.55))
-        ctx.rectangle(-15.0, -112.0, 30.0, 16.0)
+        rounded_rect(ctx, -12.5, -118.0, 25.0, 104.0, 6.0)
         ctx.fill()
         # Pé oval
         ctx.save()
-        ctx.translate(0.0, -15.0)
-        ctx.scale(35.0, 15.5)
+        ctx.translate(0.0, -14.0)
+        ctx.scale(31.5, 13.8)
         ctx.set_source_rgb(*hex_to_rgb(COR_PERNAS))
         ctx.arc(0.0, 0.0, 1.0, 0.0, math.tau)
         ctx.fill()
         ctx.restore()
         ctx.restore()
 
-    # 3. Braço esquerdo (atrás do corpo)
+    # 3. Braços atrás do corpo (emergem limpos sob a borda, como no pipocaOficial.png)
     _desenhar_braco(ctx, "left", pose.left_arm_mode, pose.arm_phase)
+    rhx, rhy = (0.0, 0.0)
+    if pose.right_arm_mode != "chin":
+        rhx, rhy = _desenhar_braco(ctx, "right", pose.right_arm_mode, pose.arm_phase)
 
-    # 4. Antena (com balanço elástico e LED rosa com glow)
-    ctx.save()
-    ctx.translate(0.0, -382.0)
-    ctx.rotate(pose.antenna_sway)
-    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
-    ctx.set_source_rgb(*hex_to_rgb(COR_BORDA))
-    ctx.set_line_width(10.0)
-    ctx.move_to(0.0, 4.0)
-    ctx.line_to(0.0, -48.0)
-    ctx.stroke()
-    # Halo suave no LED rosa
-    led_grad = cairo.RadialGradient(0.0, -54.0, 4.0, 0.0, -54.0, 36.0)
-    led_grad.add_color_stop_rgba(0.0, *hex_to_rgba(COR_ROSA, 0.55))
-    led_grad.add_color_stop_rgba(1.0, *hex_to_rgba(COR_ROSA, 0.0))
-    ctx.set_source(led_grad)
-    ctx.arc(0.0, -54.0, 36.0, 0.0, math.tau)
-    ctx.fill()
-    # Bolinha LED rosa
-    ctx.set_source_rgb(*hex_to_rgb(COR_ROSA))
-    ctx.arc(0.0, -54.0, 15.5, 0.0, math.tau)
-    ctx.fill()
-    # Brilhozinho no LED
-    ctx.set_source_rgba(1.0, 1.0, 1.0, 0.65)
-    ctx.arc(-4.5, -59.0, 4.5, 0.0, math.tau)
-    ctx.fill()
-    ctx.restore()
-
-    # 5. Corpo amarelo ("Telinha")
-    bx, by, bw, bh = -165.0, -384.0, 330.0, 278.0
-    body_grad = cairo.LinearGradient(bx, by, bx, by + bh)
-    body_grad.add_color_stop_rgb(0.0, *hex_to_rgb(COR_CORPO_LUZ))
-    body_grad.add_color_stop_rgb(0.22, *hex_to_rgb(COR_CORPO))
-    body_grad.add_color_stop_rgb(1.0, *hex_to_rgb("#E8B42D"))
-    rounded_rect(ctx, bx, by, bw, bh, 44.0)
-    ctx.set_source(body_grad)
+    # 4. Corpo amarelo plano oficial ("Telinha", sem antena)
+    bx, by, bw, bh = -165.0, -399.0, 330.0, 285.0
+    rounded_rect(ctx, bx, by, bw, bh, 45.0)
+    ctx.set_source_rgb(*hex_to_rgb(COR_CORPO))
     ctx.fill_preserve()
     ctx.set_source_rgb(*hex_to_rgb(COR_BORDA))
-    ctx.set_line_width(9.0)
+    ctx.set_line_width(6.0)
     ctx.stroke()
 
-    # 4 rebites/parafusos nos cantos (fiel ao Três caminhos@2x.png)
+    # 4 rebites/parafusos nos cantos (fiéis ao pipocaOficial.png)
     ctx.set_source_rgb(*hex_to_rgb(COR_BORDA))
     for rx, ry in (
-        (bx + 25.0, by + 25.0),
-        (bx + bw - 25.0, by + 25.0),
-        (bx + 25.0, by + bh - 25.0),
-        (bx + bw - 25.0, by + bh - 25.0),
+        (bx + 28.0, by + 28.0),
+        (bx + bw - 28.0, by + 28.0),
+        (bx + 28.0, by + bh - 28.0),
+        (bx + bw - 28.0, by + bh - 28.0),
     ):
         ctx.arc(rx, ry, 6.5, 0.0, math.tau)
         ctx.fill()
 
     # Fenda horizontal na base do bezel
-    rounded_rect(ctx, -38.0, by + bh - 31.0, 76.0, 14.0, 7.0)
+    rounded_rect(ctx, -37.5, by + bh - 41.5, 75.0, 15.5, 7.75)
     ctx.set_source_rgb(*hex_to_rgb(COR_BORDA))
     ctx.fill()
 
-    # 6. Tela interna (#0B0D12) com leve reflexo superior
-    sx, sy, sw, sh = -125.0, -352.0, 250.0, 190.0
-    rounded_rect(ctx, sx, sy, sw, sh, 24.0)
+    # 5. Tela interna plana (#0B0D12)
+    sx, sy, sw, sh = -126.5, -364.0, 253.0, 190.0
+    rounded_rect(ctx, sx, sy, sw, sh, 22.0)
     ctx.set_source_rgb(*hex_to_rgb(COR_TELA))
     ctx.fill()
-    # Reflexo sutil no topo da tela
-    ctx.save()
-    rounded_rect(ctx, sx, sy, sw, sh, 24.0)
-    ctx.clip()
-    sheen = cairo.LinearGradient(0.0, sy, 0.0, sy + sh * 0.55)
-    sheen.add_color_stop_rgba(0.0, 1.0, 1.0, 1.0, 0.06)
-    sheen.add_color_stop_rgba(1.0, 1.0, 1.0, 1.0, 0.0)
-    ctx.set_source(sheen)
-    ctx.rectangle(sx, sy, sw, sh * 0.55)
-    ctx.fill()
-    ctx.restore()
 
-    # 7. Rosto na tela
+    # 6. Rosto na tela
     desenhar_rosto_pipoca(
         ctx,
         cx=0.0,
@@ -814,10 +756,11 @@ def desenhar_pipoca(ctx: cairo.Context, pose: PipocaPose) -> tuple[float, float]
         piscando=pose.piscando,
     )
 
-    # 8. Braço direito (na frente/lateral)
-    rhx, rhy = _desenhar_braco(ctx, "right", pose.right_arm_mode, pose.arm_phase)
+    # 7. Braço direito na frente apenas na pose "chin" (mão no queixo)
+    if pose.right_arm_mode == "chin":
+        rhx, rhy = _desenhar_braco(ctx, "right", pose.right_arm_mode, pose.arm_phase)
 
-    # 9. Fantasia / chapéu
+    # 8. Fantasia / chapéu (apenas quando explicitamente selecionada)
     _desenhar_fantasia(ctx, pose.fantasia)
 
     # Converte posição local da mão direita para coordenadas globais

@@ -31,7 +31,7 @@ REGRAS DE CONTEÚDO (obrigatórias):
 - Gancho forte nos primeiros 2 segundos (a primeira cena deve prender a atenção imediatamente).
 - Termine com um CTA claro na última cena (ex.: pedir comentário, seguir, sugerir próximo tema).
 - NUNCA desenhe ou descreva personagens, logos, marcas ou cenas protegidos por direito autoral. Use representações simbólicas e figurantes genéricos, citando o nome apenas em texto (campo "nome" do figurante, narração ou legendas).
-- Fantasias da Pipoca são sempre genéricas ({_lista(sch.Fantasia)}); jamais cópia de personagem específico.
+- Fantasias da Pipoca são sempre genéricas ({_lista(sch.Fantasia)}); jamais cópia de personagem específico. Use "nenhuma" como "fantasia_padrao" (personagem oficial da Pipoca) a menos que o usuário peça explicitamente uma fantasia.
 - Sem pessoas reais desenhadas e sem violência gráfica.
 - Se um fato for incerto, controverso ou não verificado, marque a cena com "incerto": true e explique em "nota_incerteza". Nunca invente fatos com ar de certeza.
 - Algo deve mudar visualmente a cada 1,5 a 3 segundos (objeto novo, plano de câmera, ação da Pipoca).
@@ -81,7 +81,7 @@ def montar_prompt_usuario(
         f"Tema: {tema}",
         f"Tom desejado: {tom}",
         f"Duração-alvo total: {duracao_alvo} segundos",
-        f"Fantasia da Pipoca: {fantasia or 'escolha a mais adequada ao tema'}",
+        f"Fantasia da Pipoca: {fantasia or 'nenhuma (use a Pipoca oficial padrão sem fantasia)'}",
     ]
     if comentario and roteiro_anterior:
         partes.append(
