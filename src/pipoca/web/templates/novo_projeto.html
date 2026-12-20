@@ -2,8 +2,11 @@
 {% block title %}Nova ideia — Pipoca Explica{% endblock %}
 {% block content %}
 <div class="page-header">
-  <h1>Nova ideia</h1>
-  <a class="btn btn-secondary" href="/">Voltar</a>
+  <div>
+    <h1>Nova ideia</h1>
+    <div class="muted">A IA escreve o roteiro primeiro — você revisa e aprova antes de gerar voz ou vídeo.</div>
+  </div>
+  <a class="btn btn-secondary" href="/">← Projetos</a>
 </div>
 
 <div class="card">
@@ -14,11 +17,17 @@
     <div class="field">
       <label for="tema">Sobre o que a Pipoca vai explicar?</label>
       <input id="tema" name="tema" type="text" required placeholder="Ex.: Por que o céu é azul?" autofocus>
+      <div class="chip-list" aria-label="Sugestões rápidas">
+        <button type="button" class="chip" data-fill-target="#tema" data-fill-value="Por que o céu é azul?">Por que o céu é azul?</button>
+        <button type="button" class="chip" data-fill-target="#tema" data-fill-value="Por que o gelo flutua na água?">Por que o gelo flutua na água?</button>
+        <button type="button" class="chip" data-fill-target="#tema" data-fill-value="Como os gatos ronronam?">Como os gatos ronronam?</button>
+        <button type="button" class="chip" data-fill-target="#tema" data-fill-value="Por que bocejamos quando vemos alguém bocejar?">Por que bocejo pega?</button>
+      </div>
     </div>
 
     <div class="grid-2">
       <div class="field">
-        <label for="tom">Tom</label>
+        <label for="tom">Tom da explicação</label>
         <select id="tom" name="tom">
           {% for value, label in tons %}
           <option value="{{ value }}">{{ label }}</option>
@@ -29,6 +38,7 @@
       <div class="field">
         <label for="duracao_alvo">Duração alvo (segundos)</label>
         <input id="duracao_alvo" name="duracao_alvo" type="number" min="30" max="60" value="45">
+        <span class="hint">Shorts funcionam melhor entre 30s e 50s.</span>
       </div>
     </div>
 
@@ -41,7 +51,7 @@
       </select>
     </div>
 
-    <button class="btn btn-primary" type="submit">Criar projeto e enfileirar roteiro</button>
+    <button class="btn btn-primary" type="submit">Criar projeto e gerar roteiro →</button>
   </form>
 </div>
 {% endblock %}

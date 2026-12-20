@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Callable
 
-from pipoca.render.cairo_compat import cairo, hex_to_rgb, hex_to_rgba, rounded_rect
+from pipoca.render.cairo_compat import cairo, hex_to_rgb, hex_to_rgba, rounded_rect, text_extents
 from pipoca.render.easing import clamp, ease_out_back, ease_out_cubic, lerp, pop_scale
 from pipoca.schema.roteiro import (
     Figurante,
@@ -62,7 +62,7 @@ def _draw_label_pill(ctx: cairo.Context, text: str, x: float, y: float, font_siz
     ctx.save()
     ctx.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     ctx.set_font_size(font_size)
-    ext = ctx.text_extents(text)
+    ext = text_extents(ctx, text)
     pad_x, pad_y = 18.0, 10.0
     bw = ext.width + pad_x * 2
     bh = ext.height + pad_y * 2
@@ -727,7 +727,7 @@ def _wrap_text(ctx: cairo.Context, text: str, max_width: float) -> list[str]:
     cur = ""
     for w in words:
         candidate = f"{cur} {w}".strip()
-        if ctx.text_extents(candidate).width <= max_width or not cur:
+        if text_extents(ctx, candidate).width <= max_width or not cur:
             cur = candidate
         else:
             lines.append(cur)
@@ -745,7 +745,7 @@ def _draw_outlined_centered_text(
     fill_rgb: tuple[float, float, float],
     stroke_width: float = 10.0,
 ) -> None:
-    ext = ctx.text_extents(text)
+    ext = text_extents(ctx, text)
     x = cx - ext.width / 2.0 - ext.x_bearing
     ctx.save()
     ctx.set_line_join(cairo.LINE_JOIN_ROUND)
@@ -885,7 +885,7 @@ def desenhar_legenda(
             pop = ease_out_back(min(1.0, dt_w / 0.16), overshoot=2.2)
             scale = lerp(1.0, 1.18, clamp(pop, 0.0, 1.25))
             fill_rgb = hex_to_rgb(COR_AMARELO)
-        raw_w = ctx.text_extents(item.palavra).width
+        raw_w = text_extents(ctx, item.palavra).width
         styled.append((item, raw_w * scale, scale, fill_rgb))
 
     total_w = sum(w for _, w, _, _ in styled) + space_w * max(0, len(styled) - 1)

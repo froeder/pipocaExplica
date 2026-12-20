@@ -269,6 +269,17 @@ def create_app(
         )
         return RedirectResponse(url=f"/projetos/{projeto['id']}", status_code=303)
 
+    def _job_com_problema(jobs: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """Retorna o job mais recente em erro/aguardando cuja etapa ainda não foi resolvida."""
+        resolvidos: set[tuple[str, Any]] = set()
+        for j in jobs:
+            chave = (j["tipo"], j.get("cena_id"))
+            if j["status"] == "concluido":
+                resolvidos.add(chave)
+            elif j["status"] in ("erro", "aguardando_omniroute", "aguardando_janela") and chave not in resolvidos:
+                return j
+        return None
+
     def _render_projeto(
         request: Request,
         projeto_id: int,
@@ -288,13 +299,18 @@ def create_app(
                 roteiro = json.loads(atual["conteudo_json"])
             except ValueError:
                 roteiro = None
+        jobs = db.listar_jobs_projeto(projeto_id)
+        vfinal = video_final_path(cfg.data_dir, projeto_id)
         ctx.update(
             projeto=projeto,
             versoes=versoes,
             versao_atual=atual,
             versao_aprovada=db.obter_versao_aprovada(projeto_id),
             roteiro=roteiro,
-            jobs=db.listar_jobs_projeto(projeto_id),
+            jobs=jobs,
+            job_alerta=_job_com_problema(jobs),
+            tem_pendentes=db.tem_jobs_pendentes(projeto_id),
+            tem_video_final=vfinal.is_file() and vfinal.stat().st_size > 0,
             erro=erro,
             cenarios=list(get_args(sch.CenarioTipo)),
             expressoes=list(get_args(sch.Expressao)),
@@ -421,6 +437,7 @@ def create_app(
             "video_url": f"/projetos/{projeto_id}/video",
             "job_render_geral": job_render_geral,
             "jobs": jobs,
+            "job_alerta": _job_com_problema(jobs),
             "tem_pendentes": db.tem_jobs_pendentes(projeto_id),
             "progresso_pct": progresso_pct,
         }
@@ -498,11 +515,14 @@ def create_app(
         capas_existentes = [p for p in capas if p.is_file() and p.stat().st_size > 0]
         vfinal = video_final_path(cfg.data_dir, projeto_id)
         tem_video = vfinal.is_file() and vfinal.stat().st_size > 0
+        jobs = db.listar_jobs_projeto(projeto_id, limit=100)
         ctx = _base_context(request, active_nav="projetos")
         ctx.update({
             "projeto": projeto,
+            "versao_aprovada": db.obter_versao_aprovada(projeto_id),
             "roteiro": roteiro,
             "tem_video": tem_video,
+            "tem_video_final": tem_video,
             "video_url": f"/projetos/{projeto_id}/video",
             "capas": [
                 {"numero": i + 1, "url": f"/projetos/{projeto_id}/capas/{i + 1}", "selecionada": str(p) == (projeto.get("capa_escolhida") or "")}
@@ -511,7 +531,9 @@ def create_app(
             ],
             "pacote_url": f"/projetos/{projeto_id}/pacote",
             "tem_pacote": pacote_path(cfg.data_dir, projeto_id).is_file(),
-            "jobs": db.listar_jobs_projeto(projeto_id, limit=100),
+            "jobs": jobs,
+            "job_alerta": _job_com_problema(jobs),
+            "tem_pendentes": db.tem_jobs_pendentes(projeto_id),
         })
         return templates.TemplateResponse(request, "resultado.html", ctx)
 

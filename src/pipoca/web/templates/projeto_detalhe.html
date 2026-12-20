@@ -10,13 +10,21 @@
     </div>
   </div>
   <div class="header-actions">
-    <a class="btn btn-secondary" href="/projetos/{{ projeto.id }}/producao">Produção (voz e vídeo)</a>
-    <a class="btn btn-secondary" href="/projetos/{{ projeto.id }}/resultado">Resultado e publicação</a>
     <span class="badge {% if projeto.status == 'concluido' %}badge-ok{% elif projeto.status == 'erro' %}badge-err{% else %}badge-info{% endif %}">
       <span class="dot"></span>{{ status_label(projeto.status) }}
     </span>
   </div>
 </div>
+
+{% set active_step = 'roteiro' %}
+{% include "partials/projeto_steps.html" %}
+
+{% if projeto.status == 'gerando_roteiro' %}
+<div class="loading-box" data-auto-reload="4000">
+  <span class="spinner"></span>
+  <div><strong>Escrevendo o roteiro…</strong><div class="muted">A página atualiza sozinha quando ficar pronto.</div></div>
+</div>
+{% endif %}
 
 {% if versao_aprovada %}
 <div class="card producao-cta">
@@ -90,7 +98,7 @@
   <div class="acoes-roteiro">
     <form method="post" action="/projetos/{{ projeto.id }}/roteiro/aprovar">
       <input type="hidden" name="versao" value="{{ versao_atual.versao }}">
-      <button class="btn" type="submit" {{ 'disabled' if versao_atual.aprovado }}>Aprovar roteiro</button>
+      <button class="btn btn-success" type="submit" {{ 'disabled' if versao_atual.aprovado }}>Aprovar roteiro</button>
     </form>
     <form method="post" action="/projetos/{{ projeto.id }}/roteiro/rejeitar">
       <input type="hidden" name="versao" value="{{ versao_atual.versao }}">
@@ -121,8 +129,8 @@
 </div>
 {% endif %}
 
-<div class="card">
-  <h2>Fila de etapas (Jobs)</h2>
+<details class="details-card" {% if job_alerta %}open{% endif %}>
+  <summary>Detalhes técnicos: fila de etapas (Jobs)</summary>
   {% if jobs %}
   <div class="table-wrap">
     <table>
@@ -165,5 +173,5 @@
   {% else %}
   <p class="muted">Nenhum job registrado para este projeto.</p>
   {% endif %}
-</div>
+</details>
 {% endblock %}

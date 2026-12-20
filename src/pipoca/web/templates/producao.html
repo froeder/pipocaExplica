@@ -16,6 +16,10 @@
   </div>
 </div>
 
+{% set active_step = 'producao' %}
+{% include "partials/projeto_steps.html" %}
+{% if tem_pendentes and not job_alerta %}<div data-auto-reload="4000" hidden></div>{% endif %}
+
 {% if not versao_aprovada %}
 <div class="card">
   <h2>Aguardando aprovação do roteiro</h2>

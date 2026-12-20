@@ -1,0 +1,68 @@
+<nav class="stepper" aria-label="Etapas do vídeo">
+  <a class="stepper-item {% if active_step == 'roteiro' %}is-current{% endif %} {% if versao_aprovada %}is-done{% endif %}"
+     href="/projetos/{{ projeto.id }}">
+    <span class="stepper-num">{% if versao_aprovada %}✓{% else %}1{% endif %}</span>
+    <span class="stepper-body">
+      <span class="stepper-title">Roteiro</span>
+      <span class="stepper-sub">
+        {% if versao_aprovada %}Aprovado (v{{ versao_aprovada.versao }})
+        {% elif projeto.status == 'gerando_roteiro' %}Gerando…
+        {% elif projeto.status == 'aguardando_aprovacao' %}Aguardando aprovação
+        {% else %}Rascunho{% endif %}
+      </span>
+    </span>
+  </a>
+
+  <a class="stepper-item {% if active_step == 'producao' %}is-current{% endif %} {% if tem_video_final %}is-done{% elif not versao_aprovada %}is-muted{% endif %}"
+     href="/projetos/{{ projeto.id }}/producao">
+    <span class="stepper-num">{% if tem_video_final %}✓{% else %}2{% endif %}</span>
+    <span class="stepper-body">
+      <span class="stepper-title">Produção</span>
+      <span class="stepper-sub">
+        {% if tem_video_final %}Vídeo pronto
+        {% elif not versao_aprovada %}Aprove o roteiro antes
+        {% elif tem_pendentes %}Processando…
+        {% else %}Voz e render{% endif %}
+      </span>
+    </span>
+  </a>
+
+  <a class="stepper-item {% if active_step == 'resultado' %}is-current{% endif %} {% if projeto.status == 'concluido' %}is-done{% elif not tem_video_final %}is-muted{% endif %}"
+     href="/projetos/{{ projeto.id }}/resultado">
+    <span class="stepper-num">3</span>
+    <span class="stepper-body">
+      <span class="stepper-title">Resultado</span>
+      <span class="stepper-sub">
+        {% if tem_video_final %}Capas e download
+        {% else %}Após o render{% endif %}
+      </span>
+    </span>
+  </a>
+</nav>
+
+{% if job_alerta %}
+<div class="alert {% if job_alerta.status == 'erro' %}alert-err{% else %}alert-warn{% endif %} alert-banner">
+  <div class="alert-banner-text">
+    <strong>
+      {% if job_alerta.status == 'erro' %}
+        Falha na etapa "{{ job_alerta.tipo }}"{% if job_alerta.cena_id %} (cena {{ job_alerta.cena_id }}){% endif %}
+      {% elif job_alerta.status == 'aguardando_omniroute' %}
+        Aguardando o OmniRoute ficar online ({{ job_alerta.tipo }})
+      {% else %}
+        Aguardando janela de horário ({{ job_alerta.tipo }})
+      {% endif %}
+    </strong>
+    {% if job_alerta.erro_mensagem %}
+    <div class="alert-detail">{{ job_alerta.erro_mensagem }}</div>
+    {% endif %}
+  </div>
+  <div class="alert-banner-actions">
+    <form method="post" action="/jobs/{{ job_alerta.id }}/retry" style="margin:0;">
+      <button class="btn btn-primary btn-sm" type="submit">Tentar de novo</button>
+    </form>
+    {% if job_alerta.status in ('erro', 'aguardando_omniroute') %}
+    <a class="btn btn-secondary btn-sm" href="/configuracoes">Ajustar modelos</a>
+    {% endif %}
+  </div>
+</div>
+{% endif %}

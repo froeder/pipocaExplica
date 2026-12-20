@@ -120,3 +120,15 @@ def test_render_video_3s_verificado_com_ffprobe(tmp_path: Path) -> None:
     assert video_streams[0]["width"] == 1080
     assert video_streams[0]["height"] == 1920
     assert audio_streams[0]["codec_name"] == "aac"
+
+
+def test_text_extents_aceita_tupla_do_cairocffi():
+    from pipoca.render.cairo_compat import text_extents
+
+    class Ctx:
+        def text_extents(self, text):
+            return (1.0, -8.0, 42.0, 10.0, 44.0, 0.0)
+
+    ext = text_extents(Ctx(), 'oi')
+    assert ext.width == 42.0 and ext.height == 10.0
+

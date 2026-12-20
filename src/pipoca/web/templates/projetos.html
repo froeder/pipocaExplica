@@ -2,35 +2,54 @@
 {% block title %}Projetos — Pipoca Explica{% endblock %}
 {% block content %}
 <div class="page-header">
-  <h1>Projetos</h1>
+  <div>
+    <h1>Projetos</h1>
+    <div class="muted">Acompanhe seus episódios do roteiro ao vídeo final.</div>
+  </div>
   <a class="btn btn-primary" href="/projetos/novo">+ Nova ideia</a>
 </div>
 
 {% if projetos %}
 <div class="project-list">
   {% for p in projetos %}
-  <a class="project-item" href="/projetos/{{ p.id }}">
+  {% set dest = '/projetos/' ~ p.id ~ '/resultado' if p.status == 'concluido' else ('/projetos/' ~ p.id ~ '/producao' if p.status == 'produzindo' else '/projetos/' ~ p.id) %}
+  <a class="project-item" href="{{ dest }}">
     <div>
       <div class="project-title">{{ p.tema }}</div>
       <div class="muted">
-        Tom: {{ p.tom }} · {{ p.duracao_alvo }}s
+        #{{ p.id }} · Tom: {{ p.tom }} · {{ p.duracao_alvo }}s
         {% if p.fantasia %} · Fantasia: {{ p.fantasia }}{% endif %}
-        · {{ p.total_versoes }} versão(ões) de roteiro
+        · {{ p.total_versoes }} versão(ões)
       </div>
     </div>
-    <div>
+    <div class="project-right">
       <span class="badge {% if p.status == 'concluido' %}badge-ok{% elif p.status == 'erro' %}badge-err{% elif p.status == 'aguardando_aprovacao' %}badge-info{% else %}badge-warn{% endif %}">
         <span class="dot"></span>{{ status_label(p.status) }}
       </span>
+      <span class="project-arrow" aria-hidden="true">→</span>
     </div>
   </a>
   {% endfor %}
 </div>
 {% else %}
 <div class="card">
-  <h2>Nenhum vídeo ainda</h2>
-  <p class="muted">Comece criando uma nova ideia para a Pipoca explicar.</p>
-  <a class="btn btn-primary" href="/projetos/novo">Criar primeira ideia</a>
+  <h2>Como funciona o Pipoca Explica</h2>
+  <p class="muted">Em 3 passos simples você transforma uma pergunta em um Short vertical pronto para postar:</p>
+  <div class="empty-steps">
+    <div class="empty-step">
+      <strong>1. Ideia e Roteiro</strong>
+      <span class="muted">Você escolhe o tema e a IA escreve as cenas. Nada é renderizado antes da sua aprovação.</span>
+    </div>
+    <div class="empty-step">
+      <strong>2. Voz e Render</strong>
+      <span class="muted">Após aprovar, a Pipoca grava a narração, sincroniza a legenda e anima o vídeo 1080×1920.</span>
+    </div>
+    <div class="empty-step">
+      <strong>3. Capas e Download</strong>
+      <span class="muted">Escolha a capa vertical, ajuste título/hashtags e baixe o MP4 ou o pacote ZIP completo.</span>
+    </div>
+  </div>
+  <a class="btn btn-primary" href="/projetos/novo">+ Criar primeira ideia</a>
 </div>
 {% endif %}
 {% endblock %}

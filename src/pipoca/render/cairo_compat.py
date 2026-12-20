@@ -46,6 +46,24 @@ def rounded_rect(
     ctx.close_path()
 
 
+from typing import NamedTuple
+
+
+class TextExtents(NamedTuple):
+    x_bearing: float
+    y_bearing: float
+    width: float
+    height: float
+    x_advance: float
+    y_advance: float
+
+
+def text_extents(ctx: cairo.Context, text: str) -> TextExtents:
+    """Normaliza ctx.text_extents entre cairocffi (tupla) e pycairo (TextExtents)."""
+    ext = ctx.text_extents(text)
+    return TextExtents(*ext)
+
+
 def surface_bytes(surface: cairo.ImageSurface) -> memoryview:
     """Retorna visão de bytes BGRA da ImageSurface sem cópia extra."""
     surface.flush()
@@ -54,9 +72,11 @@ def surface_bytes(surface: cairo.ImageSurface) -> memoryview:
 
 __all__ = [
     "CAIRO_BACKEND",
+    "TextExtents",
     "cairo",
     "hex_to_rgb",
     "hex_to_rgba",
     "rounded_rect",
     "surface_bytes",
+    "text_extents",
 ]
