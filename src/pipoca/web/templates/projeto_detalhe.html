@@ -24,6 +24,11 @@
   <span class="spinner"></span>
   <div><strong>Escrevendo o roteiro…</strong><div class="muted">A página atualiza sozinha quando ficar pronto.</div></div>
 </div>
+{% elif gerando_ilustracoes %}
+<div class="loading-box" data-auto-reload="4000">
+  <span class="spinner"></span>
+  <div><strong>Desenhando ilustrações SVG das cenas…</strong><div class="muted">Os objetos vetoriais aparecerão automaticamente abaixo quando ficarem prontos.</div></div>
+</div>
 {% endif %}
 
 {% if versao_aprovada %}
@@ -89,7 +94,42 @@
           </select>
         </label>
       </div>
-      <p class="muted">Objetos: {{ c.objetos|map(attribute='tipo')|join(', ') or '—' }} · Figurantes: {{ c.figurantes|map(attribute='nome')|join(', ') or '—' }} · Transição: {{ c.transicao_saida }}</p>
+      <p class="muted">Figurantes: {{ c.figurantes|map(attribute='nome')|join(', ') or '—' }} · Transição: {{ c.transicao_saida }}</p>
+      {% if c.objetos %}
+      <div class="svg-objetos-header">
+        <strong>Objetos da cena ({{ c.objetos|length }})</strong>
+        {% if editavel %}
+        <button class="btn btn-secondary btn-sm" type="submit" form="form-svg-cena-{{ i }}">🎨 Gerar/regerar SVGs desta cena</button>
+        {% endif %}
+      </div>
+      <div class="svg-objetos-grid">
+        {% for o in c.objetos %}
+        {% set j = loop.index0 %}
+        <div class="svg-obj-card">
+          <div class="svg-thumb-box">
+            {% if o.svg %}
+            <img class="svg-thumb" src="data:image/svg+xml;utf8,{{ o.svg|urlencode }}" alt="{{ o.label or o.tipo }}">
+            {% else %}
+            <span class="muted svg-placeholder">{{ o.tipo }}</span>
+            {% endif %}
+          </div>
+          <div class="svg-obj-body">
+            <div class="svg-obj-title">
+              <strong>{{ o.label or o.tipo }}</strong>
+              <span class="badge {% if o.svg %}badge-ok{% else %}badge-info{% endif %}">{{ 'SVG' if o.svg else 'Catálogo' }}</span>
+            </div>
+            <label>Descrição para o SVG
+              <input name="cena_{{ i }}_obj_{{ j }}_descricao_visual" value="{{ o.descricao_visual or '' }}" placeholder="Ex.: vulcão com lava laranja brilhante" {{ '' if editavel else 'readonly' }}>
+            </label>
+            <details class="svg-code-details">
+              <summary>Código SVG {% if o.svg %}(gerado){% else %}(vazio){% endif %}</summary>
+              <textarea name="cena_{{ i }}_obj_{{ j }}_svg" rows="4" class="mono-sm" {{ '' if editavel else 'readonly' }}>{{ o.svg or '' }}</textarea>
+            </details>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
       <label class="check"><input type="checkbox" name="cena_{{ i }}_incerto" {{ 'checked' if c.incerto }} {{ '' if editavel else 'disabled' }}> Fato incerto</label>
       <label>Nota de incerteza <input name="cena_{{ i }}_nota_incerteza" value="{{ c.nota_incerteza or '' }}" {{ '' if editavel else 'readonly' }}></label>
     </fieldset>
@@ -98,8 +138,20 @@
     {% if editavel %}<button class="btn btn-secondary" type="submit">Salvar edições (nova versão)</button>{% endif %}
   </form>
 
+  {% if editavel %}
+  {% for c in roteiro.cenas %}
+  <form id="form-svg-cena-{{ loop.index0 }}" method="post" action="/projetos/{{ projeto.id }}/cenas/{{ loop.index0 }}/ilustracoes/gerar" style="display:none;">
+    <input type="hidden" name="versao" value="{{ versao_atual.versao }}">
+  </form>
+  {% endfor %}
+  {% endif %}
+
   {% if editavel and projeto.status != 'gerando_roteiro' %}
   <div class="acoes-roteiro">
+    <form method="post" action="/projetos/{{ projeto.id }}/ilustracoes/gerar">
+      <input type="hidden" name="versao" value="{{ versao_atual.versao }}">
+      <button class="btn btn-primary" type="submit">✨ Gerar ilustrações SVG</button>
+    </form>
     <form method="post" action="/projetos/{{ projeto.id }}/roteiro/aprovar">
       <input type="hidden" name="versao" value="{{ versao_atual.versao }}">
       <button class="btn btn-success" type="submit" {{ 'disabled' if versao_atual.aprovado }}>Aprovar roteiro</button>

@@ -37,7 +37,7 @@ REGRAS DE CONTEÚDO (obrigatórias):
 - Algo deve mudar visualmente a cada 1,5 a 3 segundos (objeto novo, plano de câmera, ação da Pipoca).
 - Cada cena deve ter de 3 a 6 objetos e/ou figurantes bem posicionados (nunca cenas vazias), com labels claros e cores variadas.
 - Cada cena deve ter "prompt_visual": um prompt detalhado (80 a 200 palavras, em português) descrevendo a cena como uma ilustração vertical 9:16 estilo desenho animado: cenário, iluminação, paleta de cores, posição e expressão da Pipoca, cada objeto/figurante com forma, cor e detalhes, elementos de fundo e primeiro plano, e movimento de câmera. Sem texto na imagem, sem marcas ou personagens protegidos.
-- O "prompt_visual" é o PROJETO da cena e o render o segue à risca: escreva-o ANTES e depois derive dele os campos "cenario", "figurantes", "objetos" (um item para cada elemento citado, com tipo, label, cor, x/y/escala e animação coerentes com a posição descrita), "planos" de câmera e a ação/expressão da Pipoca. Não cite no prompt nada que não exista nesses campos, e não deixe de listar nos campos o que o prompt cita. Use as cores citadas no prompt nas propriedades "cor".
+- O "prompt_visual" é o PROJETO da cena: escreva-o ANTES e depois derive dele os campos "cenario", "figurantes", "objetos", "planos" de câmera e a ação/expressão da Pipoca. Em cada objeto, preencha "descricao_visual" (1 frase concreta com forma, detalhes e cores do objeto real da cena — ex.: "vulcão em erupção com lava laranja brilhante e nuvem de fumaça cinza"), porque uma etapa dedicada gerará um SVG vetorial exclusivo para cada objeto; escolha em "tipo" apenas o item mais próximo do catálogo como fallback.
 
 FORMATO DE SAÍDA:
 Responda APENAS com um objeto JSON válido (sem markdown, sem comentários) neste formato:
@@ -49,7 +49,7 @@ Responda APENAS com um objeto JSON válido (sem markdown, sem comentários) nest
     {{
       "id": str único (snake_case), "titulo_topo": str (curto, caixa alta, até 80), "subtitulo_topo": str,
       "narracao": str (texto falado, até 600), "duracao_segundos": número entre 1 e 30,
-            "prompt_visual": str detalhado (até 1500),
+      "prompt_visual": str detalhado (até 1500),
       "cenario": um de [{_lista(sch.CenarioTipo)}],
       "expressao": um de [{_lista(sch.Expressao)}],
       "fantasia": null ou um de [{_lista(sch.Fantasia)}],
@@ -57,7 +57,7 @@ Responda APENAS com um objeto JSON válido (sem markdown, sem comentários) nest
       "planos": [{{"tipo": um de [{_lista(sch.PlanoTipo)}], "inicio": s, "duracao": s, "alvo_x": 0-1, "alvo_y": 0-1}}],
       "acoes_pipoca": [{{"tipo": um de [{_lista(sch.AcaoPipocaTipo)}], "inicio": s, "duracao": s, "objeto": null ou um de [{_lista(sch.ObjetoTipo)}], "expressao": null ou expressão}}],
       "figurantes": [{{"nome": str, "papel": um de [{_lista(sch.FigurantePapel)}], "x": 0.05-0.95, "y": 0.1-0.95, "escala": 0.4-2, "cor": "#RRGGBB", "inicio": s, "acao": um de [parado, proteger, lancar, recuar, acenar]}}],
-      "objetos": [{{"tipo": um de [{_lista(sch.ObjetoTipo)}], "label": str curto, "x": 0.05-0.95, "y": 0.1-0.9, "escala": 0.3-2.5, "inicio": s, "animacao": um de [{_lista(sch.AnimacaoObjeto)}], "cor": null ou "#RRGGBB"}}],
+      "objetos": [{{"tipo": um de [{_lista(sch.ObjetoTipo)}], "label": str curto, "descricao_visual": str detalhando o objeto para desenho SVG (até 240), "x": 0.05-0.95, "y": 0.1-0.9, "escala": 0.3-2.5, "inicio": s, "animacao": um de [{_lista(sch.AnimacaoObjeto)}], "cor": null ou "#RRGGBB"}}],
       "transicao_saida": um de [{_lista(sch.TransicaoTipo)}],
       "duracao_transicao": 0.15 a 1.2,
       "incerto": bool, "nota_incerteza": null ou str

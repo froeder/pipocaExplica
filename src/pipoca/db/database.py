@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS worker_state (
 );
 """
 
-AI_JOB_TYPES = frozenset({"roteiro", "narracao", "transcricao", "capa", "publicacao"})
+AI_JOB_TYPES = frozenset({"roteiro", "ilustracoes", "narracao", "transcricao", "capa", "publicacao"})
 HEAVY_RENDER_JOB_TYPES = frozenset({"render"})
 
 CONFIG_KEYS = (
@@ -498,6 +498,26 @@ class Database:
         )
         self.atualizar_status_projeto(projeto_id, "produzindo")
         return job
+
+    def enfileirar_ilustracoes(
+        self,
+        projeto_id: int,
+        *,
+        versao: int | None = None,
+        cena_idx: int | None = None,
+        forcar: bool = False,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"forcar": bool(forcar)}
+        if versao is not None:
+            payload["versao"] = int(versao)
+        if cena_idx is not None:
+            payload["cena_idx"] = int(cena_idx)
+        return self.enfileirar_job(
+            projeto_id,
+            "ilustracoes",
+            cena_id=(cena_idx + 1) if cena_idx is not None else None,
+            payload=payload,
+        )
 
     def enfileirar_capa(self, projeto_id: int) -> dict[str, Any]:
         job = self.enfileirar_job(projeto_id, "capa", payload={"quantidade": 3})

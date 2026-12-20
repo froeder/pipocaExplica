@@ -167,6 +167,8 @@ class Figurante(BaseModel):
 class ObjetoCena(BaseModel):
     tipo: ObjetoTipo
     label: str = Field("", max_length=60)
+    descricao_visual: str = Field("", max_length=240)
+    svg: str | None = Field(default=None, max_length=12000)
     x: float = Field(0.5, ge=0.05, le=0.95)
     y: float = Field(0.5, ge=0.1, le=0.9)
     escala: float = Field(1.0, ge=0.3, le=2.5)
@@ -181,6 +183,14 @@ class ObjetoCena(BaseModel):
         if v is not None and not _HEX_RE.match(v):
             raise ValueError(f"Cor inválida '{v}'; use formato hexadecimal #RRGGBB.")
         return v
+
+    @field_validator("svg")
+    @classmethod
+    def _normalizar_svg(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        s = v.strip()
+        return s or None
 
 
 class PalavraTempo(BaseModel):

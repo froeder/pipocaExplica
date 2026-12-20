@@ -833,11 +833,17 @@ def desenhar_objeto(
     ctx.translate(px + dx, py + dy)
     ctx.scale(scale_total, scale_total)
     ctx.rotate(rot)
-    draw_fn(ctx, t, obj.cor)
+    usou_svg = False
+    if obj.svg:
+        from pipoca.render.svg_draw import desenhar_svg
+
+        usou_svg = desenhar_svg(ctx, obj.svg, tamanho=190.0)
+    if not usou_svg:
+        draw_fn(ctx, t, obj.cor)
     ctx.restore()
 
     if obj.label and enter > 0.55:
-        label_y = py + dy + (0.0 if obj.tipo in ("balao_texto", "placa_numero") else 110.0 * obj.escala)
+        label_y = py + dy + (0.0 if (not usou_svg and obj.tipo in ("balao_texto", "placa_numero")) else 110.0 * obj.escala)
         _draw_label_pill(ctx, obj.label, px + dx, label_y, font_size=28.0)
 
 

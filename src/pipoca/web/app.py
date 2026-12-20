@@ -97,6 +97,19 @@ def aplicar_edicoes(roteiro: dict[str, Any], form: dict[str, Any]) -> dict[str, 
             cena["incerto"] = f"cena_{i}_incerto" in form
             nota = str(form.get(f"cena_{i}_nota_incerteza", "")).strip()
             cena["nota_incerteza"] = nota or None
+        for j, obj in enumerate(cena.get("objetos", [])):
+            k_desc = f"cena_{i}_obj_{j}_descricao_visual"
+            if k_desc in form:
+                obj["descricao_visual"] = str(form[k_desc]).strip()
+            k_svg = f"cena_{i}_obj_{j}_svg"
+            if k_svg in form:
+                raw_svg = str(form[k_svg]).strip()
+                if raw_svg:
+                    from pipoca.render.svg_draw import validar_svg
+
+                    obj["svg"] = validar_svg(raw_svg)
+                else:
+                    obj["svg"] = None
     return novo
 
 
@@ -302,6 +315,10 @@ def create_app(
                 roteiro = None
         jobs = db.listar_jobs_projeto(projeto_id)
         vfinal = video_final_path(cfg.data_dir, projeto_id)
+        gerando_ilustracoes = any(
+            j["tipo"] == "ilustracoes" and j["status"] in ("na_fila", "em_andamento", "aguardando_omniroute")
+            for j in jobs
+        )
         ctx.update(
             projeto=projeto,
             versoes=versoes,
@@ -310,6 +327,7 @@ def create_app(
             roteiro=roteiro,
             jobs=jobs,
             job_alerta=_job_com_problema(jobs),
+            gerando_ilustracoes=gerando_ilustracoes,
             tem_pendentes=db.tem_jobs_pendentes(projeto_id),
             tem_video_final=vfinal.is_file() and vfinal.stat().st_size > 0,
             erro=erro,
@@ -361,6 +379,22 @@ def create_app(
     async def roteiro_regenerar(projeto_id: int) -> RedirectResponse:
         if db.obter_projeto(projeto_id):
             db.solicitar_novo_roteiro(projeto_id)
+        return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
+
+    @app.post("/projetos/{projeto_id}/ilustracoes/gerar")
+    async def ilustracoes_gerar(
+        projeto_id: int, versao: int | None = Form(None), forcar: str = Form("")
+    ) -> RedirectResponse:
+        if db.obter_projeto(projeto_id):
+            db.enfileirar_ilustracoes(projeto_id, versao=versao, forcar=bool(forcar))
+        return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
+
+    @app.post("/projetos/{projeto_id}/cenas/{cena_idx}/ilustracoes/gerar")
+    async def cena_ilustracoes_gerar(
+        projeto_id: int, cena_idx: int, versao: int | None = Form(None)
+    ) -> RedirectResponse:
+        if db.obter_projeto(projeto_id):
+            db.enfileirar_ilustracoes(projeto_id, versao=versao, cena_idx=cena_idx, forcar=True)
         return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
 
     # --- Produção (Etapa 4: voz, transcrição, sincronia e render por cena) ---
@@ -465,8 +499,16 @@ def create_app(
         if not versao:
             return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
         roteiro = json.loads(versao["conteudo_json"])
-        cenas_ids = [str(c["id"]) for c in roteiro.get("cenas", [])]
+        cenas = roteiro.get("cenas", [])
+        cenas_ids = [str(c["id"]) for c in cenas]
         if cenas_ids:
+            falta_svg = any(
+                not (o.get("svg") or "").strip()
+                for c in cenas
+                for o in (c.get("objetos") or [])
+            )
+            if falta_svg:
+                db.enfileirar_ilustracoes(projeto_id, versao=int(versao["versao"]), forcar=False)
             db.enfileirar_producao(projeto_id, cenas_ids)
         return RedirectResponse(url=f"/projetos/{projeto_id}/producao", status_code=303)
 

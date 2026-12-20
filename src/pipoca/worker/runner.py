@@ -15,6 +15,7 @@ from pipoca.db.database import AI_JOB_TYPES, HEAVY_RENDER_JOB_TYPES, Database, u
 from pipoca.omniroute.client import OmniRouteClient, OmniRouteIndisponivel
 from pipoca.omniroute.health import OmniRouteStatus, check_omniroute_sync
 from pipoca.omniroute.scriptwriter import gerar_roteiro
+from pipoca.omniroute.svg_artist import gerar_svgs_cena
 from pipoca.worker.cleanup import limpar_intermediarios_expirados
 from pipoca.worker.producao import executar_narracao, executar_render, executar_transcricao
 from pipoca.worker.publicacao import executar_capa, executar_publicacao
@@ -100,6 +101,8 @@ def process_one_job(
     try:
         if tipo == "roteiro":
             executar_roteiro(db, settings, job, runtime_cfg, client_factory)
+        elif tipo == "ilustracoes":
+            executar_ilustracoes(db, settings, job, runtime_cfg, client_factory)
         elif tipo == "narracao":
             executar_narracao(db, settings, job, runtime_cfg, client_factory)
         elif tipo == "transcricao":
@@ -165,6 +168,49 @@ def executar_roteiro(
         origem="llm",
         comentario_revisao=None,
     )
+
+
+def executar_ilustracoes(
+    db: Database,
+    settings: Settings,
+    job: dict,
+    runtime_cfg: dict[str, str],
+    client_factory: Callable[[Settings, Database], OmniRouteClient] = OmniRouteClient,
+) -> None:
+    projeto_id = int(job["projeto_id"])
+    projeto = db.obter_projeto(projeto_id)
+    if not projeto:
+        raise RuntimeError(f"Projeto #{projeto_id} não encontrado.")
+    payload = json.loads(job.get("payload_json") or "{}")
+    versao_num = payload.get("versao")
+    cena_idx = payload.get("cena_idx")
+    forcar = bool(payload.get("forcar", False))
+
+    versao_row = db.obter_versao_roteiro(projeto_id, versao_num)
+    if not versao_row:
+        raise RuntimeError(f"Nenhuma versão de roteiro encontrada para o projeto #{projeto_id}.")
+
+    roteiro = json.loads(versao_row["conteudo_json"])
+    cenas = roteiro.get("cenas") or []
+    indices = [int(cena_idx)] if cena_idx is not None else list(range(len(cenas)))
+    client = client_factory(settings, db)
+    modelo = runtime_cfg.get("modelo_roteiro") or settings.modelo_roteiro
+
+    total = 0
+    for idx in indices:
+        if 0 <= idx < len(cenas):
+            total += gerar_svgs_cena(
+                client,
+                modelo=modelo,
+                tema=projeto["tema"],
+                cena=cenas[idx],
+                projeto_id=projeto_id,
+                forcar=forcar,
+            )
+
+    if total > 0:
+        db.atualizar_conteudo_versao_roteiro(int(versao_row["id"]), roteiro)
+    logger.info("Ilustrações SVG concluídas (projeto #%s): %s objeto(s) atualizado(s).", projeto_id, total)
 
 
 def run_worker() -> None:

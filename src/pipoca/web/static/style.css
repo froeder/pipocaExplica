@@ -265,6 +265,87 @@ a:hover {
   text-decoration: none;
 }
 
+.svg-objetos-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin: 0.7rem 0 0.45rem;
+}
+
+.svg-objetos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.7rem;
+}
+
+.svg-obj-card {
+  display: flex;
+  gap: 0.65rem;
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(11, 13, 18, 0.55);
+  align-items: flex-start;
+}
+
+.svg-thumb-box {
+  width: 72px;
+  height: 72px;
+  flex: 0 0 72px;
+  border-radius: 8px;
+  background: #141926;
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 4px;
+}
+
+.svg-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.svg-placeholder {
+  font-size: 0.7rem;
+  text-align: center;
+  word-break: break-word;
+}
+
+.svg-obj-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.svg-obj-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+  font-size: 0.9rem;
+}
+
+.svg-code-details {
+  margin-top: 0.35rem;
+  font-size: 0.82rem;
+}
+
+.svg-code-details summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.mono-sm {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+}
+
 .btn-success {
   background: var(--green);
   color: #062111;
