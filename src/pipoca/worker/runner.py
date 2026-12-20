@@ -23,6 +23,7 @@ from pipoca.worker.producao import executar_narracao, executar_render, executar_
 from pipoca.worker.publicacao import (
     executar_capa,
     executar_publicacao,
+    gerar_metadados_publicacao,
     gerar_imagem_apoio_cena,
     imagem_apoio_path,
 )
@@ -135,6 +136,13 @@ def process_one_job(
         return "erro"
 
     db.concluir_job(job_id, int((time.perf_counter() - start) * 1000))
+    if tipo == "render":
+        try:
+            projeto = db.obter_projeto(projeto_id) or {}
+            if not projeto.get("descricao_publicacao"):
+                gerar_metadados_publicacao(db, settings, projeto_id, runtime_cfg, client_factory)
+        except Exception as exc:  # melhor esforço: nunca quebra o render
+            logger.info("Metadados automáticos ignorados (projeto #%s): %s", projeto_id, exc)
     if tipo in ("render", "capa", "publicacao") and not db.tem_jobs_pendentes(projeto_id):
         db.atualizar_status_projeto(projeto_id, "concluido")
     return "concluido"
