@@ -38,7 +38,7 @@ Painel web + worker em background para gerar vídeos curtos verticais (**1080×1
 
 ---
 
-### [ ] Etapa 2 — Renderizador Standalone + Vídeo de Demonstração (30–45 s)
+### [x] Etapa 2 — Renderizador Standalone + Vídeo de Demonstração (30–45 s) (Concluída)
 
 **Objetivo**: rodar via CLI a partir de um JSON de roteiro de exemplo (ex.: *"Por que o bebê sobreviveu à Maldição da Morte?"*), gerar quadros de pré-visualização e um vídeo demo de **30 a 45 s** para aprovação do padrão visual antes de ligar o roteirista.
 

@@ -1,0 +1,277 @@
+{
+  "titulo": "Por que o bebê sobreviveu à Maldição da Morte?",
+  "tema": "Por que o bebê sobreviveu à Maldição da Morte?",
+  "gancho": "Um feitiço que NUNCA falhou parou num bebê de 1 ano!",
+  "cta": "Qual outro mistério mágico você quer que a Pipoca explique? Comenta aí!",
+  "tom": "misterioso",
+  "fantasia_padrao": "bruxinha",
+  "cenas": [
+    {
+      "id": "gancho_noite",
+      "titulo_topo": "O FEITIÇO FALHOU?!",
+      "subtitulo_topo": "Um bebê de 1 ano sobreviveu!",
+      "narracao": "Um feitiço que nunca falhou na história parou num bebê de um ano. Mas por quê?",
+      "duracao_segundos": 6.5,
+      "cenario": "noite_magica",
+      "expressao": "surpresa",
+      "pipoca_x": 0.48,
+      "planos": [
+        { "tipo": "geral", "inicio": 0.0, "duracao": 3.5, "alvo_x": 0.5, "alvo_y": 0.5 },
+        { "tipo": "close_pipoca", "inicio": 3.5, "duracao": 3.0, "alvo_x": 0.48, "alvo_y": 0.78 }
+      ],
+      "acoes_pipoca": [
+        { "tipo": "entrar_andando", "inicio": 0.0, "duracao": 1.6, "expressao": "explicando" },
+        { "tipo": "assustar", "inicio": 2.0, "duracao": 1.4, "expressao": "surpresa" },
+        { "tipo": "apontar_cima", "inicio": 3.8, "duracao": 2.5, "expressao": "pensando" }
+      ],
+      "figurantes": [],
+      "objetos": [
+        {
+          "tipo": "raio_energia",
+          "label": "Maldição",
+          "x": 0.30,
+          "y": 0.48,
+          "escala": 1.05,
+          "inicio": 0.8,
+          "animacao": "raio_impacto",
+          "cor": "#4AF29B"
+        },
+        {
+          "tipo": "marca_raio",
+          "label": "1 ano de idade",
+          "x": 0.72,
+          "y": 0.48,
+          "escala": 1.0,
+          "inicio": 2.1,
+          "animacao": "pop",
+          "cor": "#F5C542"
+        }
+      ],
+      "transicao_saida": "zoom_flash",
+      "duracao_transicao": 0.45
+    },
+    {
+      "id": "a_escolha",
+      "titulo_topo": "NÃO FOI SORTE!",
+      "subtitulo_topo": "O segredo foi uma ESCOLHA",
+      "narracao": "Muita gente acha que foi sorte ou poder oculto. Mas o segredo real foi uma escolha.",
+      "duracao_segundos": 8.0,
+      "cenario": "quarto_encantado",
+      "expressao": "explicando",
+      "pipoca_x": 0.50,
+      "planos": [
+        { "tipo": "geral", "inicio": 0.0, "duracao": 4.2, "alvo_x": 0.5, "alvo_y": 0.5 },
+        { "tipo": "pan_direita", "inicio": 4.2, "duracao": 3.8, "alvo_x": 0.55, "alvo_y": 0.5 }
+      ],
+      "acoes_pipoca": [
+        { "tipo": "apontar_esquerda", "inicio": 0.8, "duracao": 2.4, "expressao": "explicando" },
+        { "tipo": "apontar_direita", "inicio": 4.2, "duracao": 3.0, "expressao": "triste" }
+      ],
+      "figurantes": [
+        {
+          "nome": "Bruxo Sombrio",
+          "papel": "figura_sombria",
+          "x": 0.22,
+          "y": 0.56,
+          "escala": 0.92,
+          "cor": "#2B3148",
+          "inicio": 0.3,
+          "acao": "lancar"
+        },
+        {
+          "nome": "Mãe",
+          "papel": "mae_protetora",
+          "x": 0.54,
+          "y": 0.56,
+          "escala": 0.96,
+          "cor": "#D96B90",
+          "inicio": 1.5,
+          "acao": "proteger"
+        },
+        {
+          "nome": "Bebê",
+          "papel": "bebe_berco",
+          "x": 0.80,
+          "y": 0.60,
+          "escala": 0.90,
+          "cor": "#5CB8E4",
+          "inicio": 2.2,
+          "acao": "parado"
+        }
+      ],
+      "objetos": [
+        {
+          "tipo": "varinha",
+          "label": "",
+          "x": 0.36,
+          "y": 0.36,
+          "escala": 0.82,
+          "inicio": 2.8,
+          "animacao": "flutuar",
+          "cor": "#4AF29B"
+        }
+      ],
+      "transicao_saida": "pagina_virando",
+      "duracao_transicao": 0.50
+    },
+    {
+      "id": "magia_antiga",
+      "titulo_topo": "O PACTO ANTIGO",
+      "subtitulo_topo": "Sacrifício voluntário cria proteção",
+      "narracao": "Quando alguém pode fugir, mas escolhe ficar para proteger quem ama, nasce uma proteção antiga.",
+      "duracao_segundos": 8.5,
+      "cenario": "biblioteca_antiga",
+      "expressao": "pensando",
+      "pipoca_x": 0.46,
+      "planos": [
+        { "tipo": "geral", "inicio": 0.0, "duracao": 3.8, "alvo_x": 0.5, "alvo_y": 0.5 },
+        { "tipo": "close_objeto", "inicio": 3.8, "duracao": 4.7, "alvo_x": 0.52, "alvo_y": 0.48 }
+      ],
+      "acoes_pipoca": [
+        { "tipo": "pensar", "inicio": 0.4, "duracao": 2.6, "expressao": "pensando" },
+        { "tipo": "segurar_objeto", "inicio": 3.4, "duracao": 4.5, "objeto": "coracao_brilhante", "expressao": "explicando" }
+      ],
+      "figurantes": [],
+      "objetos": [
+        {
+          "tipo": "livro_magico",
+          "label": "Magia Antiga",
+          "x": 0.28,
+          "y": 0.50,
+          "escala": 0.95,
+          "inicio": 0.4,
+          "animacao": "flutuar"
+        },
+        {
+          "tipo": "escudo_runas",
+          "label": "",
+          "x": 0.68,
+          "y": 0.48,
+          "escala": 1.12,
+          "inicio": 2.4,
+          "animacao": "girar",
+          "cor": "#3FD0E8"
+        },
+        {
+          "tipo": "coracao_brilhante",
+          "label": "Escolha de Amor",
+          "x": 0.68,
+          "y": 0.48,
+          "escala": 0.85,
+          "inicio": 3.6,
+          "animacao": "pulso",
+          "cor": "#F49AB8"
+        }
+      ],
+      "transicao_saida": "varredura",
+      "duracao_transicao": 0.45
+    },
+    {
+      "id": "o_ricochete",
+      "titulo_topo": "O RICOCHETE!",
+      "subtitulo_topo": "O feitiço voltou contra o atacante",
+      "narracao": "Naquela noite, a maldição bateu nesse escudo invisível e ricocheteou direto contra quem lançou!",
+      "duracao_segundos": 8.5,
+      "cenario": "campo_energia",
+      "expressao": "surpresa",
+      "pipoca_x": 0.50,
+      "planos": [
+        { "tipo": "geral", "inicio": 0.0, "duracao": 3.6, "alvo_x": 0.5, "alvo_y": 0.5 },
+        { "tipo": "zoom_in", "inicio": 3.6, "duracao": 4.9, "alvo_x": 0.54, "alvo_y": 0.36 }
+      ],
+      "acoes_pipoca": [
+        { "tipo": "pular", "inicio": 1.8, "duracao": 1.5, "expressao": "surpresa" },
+        { "tipo": "apontar_cima", "inicio": 4.0, "duracao": 3.0, "expressao": "explicando" },
+        { "tipo": "puxar_cena", "inicio": 7.4, "duracao": 1.1, "expressao": "feliz" }
+      ],
+      "figurantes": [
+        {
+          "nome": "Bruxo Sombrio",
+          "papel": "figura_sombria",
+          "x": 0.22,
+          "y": 0.58,
+          "escala": 0.90,
+          "cor": "#24293D",
+          "inicio": 0.2,
+          "acao": "recuar"
+        }
+      ],
+      "objetos": [
+        {
+          "tipo": "raio_energia",
+          "label": "",
+          "x": 0.45,
+          "y": 0.46,
+          "escala": 1.05,
+          "inicio": 0.5,
+          "animacao": "raio_impacto",
+          "cor": "#4AF29B"
+        },
+        {
+          "tipo": "escudo_coracao",
+          "label": "Escudo Invisível",
+          "x": 0.72,
+          "y": 0.48,
+          "escala": 1.05,
+          "inicio": 1.4,
+          "animacao": "pop",
+          "cor": "#F49AB8"
+        },
+        {
+          "tipo": "estrela_brilho",
+          "label": "IMPACTO!",
+          "x": 0.56,
+          "y": 0.26,
+          "escala": 0.78,
+          "inicio": 3.2,
+          "animacao": "pulso",
+          "cor": "#F5C542"
+        }
+      ],
+      "transicao_saida": "pipoca_puxa",
+      "duracao_transicao": 0.50
+    },
+    {
+      "id": "fechamento_cta",
+      "titulo_topo": "AMOR VIROU ARMADURA",
+      "subtitulo_topo": "Comenta o próximo mistério!",
+      "narracao": "O amor virou armadura! Qual outro mistério mágico você quer que a Pipoca explique? Comenta aí!",
+      "duracao_segundos": 6.5,
+      "cenario": "noite_magica",
+      "expressao": "rindo",
+      "pipoca_x": 0.50,
+      "planos": [
+        { "tipo": "geral", "inicio": 0.0, "duracao": 2.5, "alvo_x": 0.5, "alvo_y": 0.5 },
+        { "tipo": "close_pipoca", "inicio": 2.5, "duracao": 4.0, "alvo_x": 0.5, "alvo_y": 0.78 }
+      ],
+      "acoes_pipoca": [
+        { "tipo": "comemorar", "inicio": 0.4, "duracao": 2.2, "expressao": "rindo" },
+        { "tipo": "acenar", "inicio": 2.8, "duracao": 3.5, "expressao": "feliz" }
+      ],
+      "figurantes": [],
+      "objetos": [
+        {
+          "tipo": "coracao_brilhante",
+          "label": "",
+          "x": 0.30,
+          "y": 0.62,
+          "escala": 0.90,
+          "inicio": 0.3,
+          "animacao": "pulso",
+          "cor": "#F49AB8"
+        },
+        {
+          "tipo": "balao_texto",
+          "label": "Comenta aí!",
+          "x": 0.66,
+          "y": 0.62,
+          "escala": 0.96,
+          "inicio": 1.8,
+          "animacao": "pop"
+        }
+      ],
+      "transicao_saida": "corte",
+      "duracao_transicao": 0.30
+    }
+  ]
+}
