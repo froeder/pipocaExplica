@@ -798,6 +798,10 @@ def desenhar_objeto(
     dt = t - obj.inicio
     px = palco_x + obj.x * palco_w
     py = palco_y + obj.y * palco_h
+    # Nunca deixa o objeto invadir o título (acima) nem a legenda (abaixo) do palco
+    meio_lado = 95.0 * obj.escala
+    if palco_h > 2.0 * meio_lado:
+        py = clamp(py, palco_y + meio_lado, palco_y + palco_h - meio_lado)
 
     enter = pop_scale(dt, duration=0.38)
     dx, dy, rot = 0.0, 0.0, 0.0

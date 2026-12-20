@@ -127,7 +127,15 @@ def test_worker_gera_ilustracoes_svg_e_painel_exibe(tmp_path: Path) -> None:
     )
     assert resp.status_code == 303
 
-    fake_ai = _FakeClient([json.dumps({"objetos": [{"indice": 0, "svg": SVG_VULCAO}]})])
+    from test_diretor import direcao_boa
+
+    fake_ai = _FakeClient(
+        [
+            json.dumps(direcao_boa()),
+            json.dumps({"objetos": [{"indice": i, "svg": SVG_VULCAO} for i in range(3)]}),
+            json.dumps({"elementos": [{"indice": i, "svg": SVG_VULCAO} for i in range(4)]}),
+        ]
+    )
     status = process_one_job(db, cfg, omniroute_checker=_online, client_factory=lambda *_: fake_ai)
     assert status == "concluido"
 
@@ -138,4 +146,6 @@ def test_worker_gera_ilustracoes_svg_e_painel_exibe(tmp_path: Path) -> None:
 
     html = client.get(f"/projetos/{p['id']}").text
     assert "data:image/svg+xml;utf8," in html
-    assert "Gerar ilustrações SVG" in html
+    assert "Dirigir cenas + gerar SVGs" in html
+    assert [c["tarefa"] for c in fake_ai.chamadas] == ["direcao", "ilustracoes", "ilustracoes"]
+    assert all(e["svg"].startswith("<svg") for e in atualizado["cenas"][0]["elementos_cenario"])

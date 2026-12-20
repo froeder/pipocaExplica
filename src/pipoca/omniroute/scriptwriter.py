@@ -38,6 +38,7 @@ REGRAS DE CONTEÚDO (obrigatórias):
 - Cada cena deve ter de 3 a 6 objetos e/ou figurantes bem posicionados (nunca cenas vazias), com labels claros e cores variadas.
 - Cada cena deve ter "prompt_visual": um prompt detalhado (80 a 200 palavras, em português) descrevendo a cena como uma ilustração vertical 9:16 estilo desenho animado: cenário, iluminação, paleta de cores, posição e expressão da Pipoca, cada objeto/figurante com forma, cor e detalhes, elementos de fundo e primeiro plano, e movimento de câmera. Sem texto na imagem, sem marcas ou personagens protegidos.
 - O "prompt_visual" é o PROJETO da cena: escreva-o ANTES e depois derive dele os campos "cenario", "figurantes", "objetos", "planos" de câmera e a ação/expressão da Pipoca. Em cada objeto, preencha "descricao_visual" (1 frase concreta com forma, detalhes e cores do objeto real da cena — ex.: "vulcão em erupção com lava laranja brilhante e nuvem de fumaça cinza"), porque uma etapa dedicada gerará um SVG vetorial exclusivo para cada objeto; escolha em "tipo" apenas o item mais próximo do catálogo como fallback.
+- Cada cena deve ter "prompt_animacao": notas curtas de direção (30 a 80 palavras) só sobre o VISUAL: ambiente e decoração do cenário, o que entra na tela em cada palavra-chave da fala e o que a Pipoca faz. Um Diretor de animação dedicado vai expandir isso cena por cena, criando os elementos de cenário e os objetos finais.
 
 FORMATO DE SAÍDA:
 Responda APENAS com um objeto JSON válido (sem markdown, sem comentários) neste formato:
@@ -50,6 +51,7 @@ Responda APENAS com um objeto JSON válido (sem markdown, sem comentários) nest
       "id": str único (snake_case), "titulo_topo": str (curto, caixa alta, até 80), "subtitulo_topo": str,
       "narracao": str (texto falado, até 600), "duracao_segundos": número entre 1 e 30,
       "prompt_visual": str detalhado (até 1500),
+      "prompt_animacao": str com notas de direção visual (até 600),
       "cenario": um de [{_lista(sch.CenarioTipo)}],
       "expressao": um de [{_lista(sch.Expressao)}],
       "fantasia": null ou um de [{_lista(sch.Fantasia)}],

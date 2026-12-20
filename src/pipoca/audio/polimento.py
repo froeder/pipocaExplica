@@ -124,13 +124,15 @@ def polir_audio_final(
     filtros: list[str] = []
     filtros.append(
         f"[0:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,"
-        f"apad=whole_dur={duracao:.3f},atrim=0:{duracao:.3f},asetpts=PTS-STARTPTS[narr]"
+        f"apad=whole_dur={duracao:.3f},atrim=0:{duracao:.3f},asetpts=PTS-STARTPTS,asplit=2[narr][narr_sc]"
     )
 
     if trilha.lower() == "nenhuma":
         filtros.append(
             f"[1:a]volume=0.0001,atrim=0:{duracao:.3f},asetpts=PTS-STARTPTS[music]"
         )
+        # Sem trilha não há ducking: descarta a cópia da narração usada como sidechain.
+        filtros.append("[narr_sc]anullsink")
     else:
         filtros.append(
             f"[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,"
@@ -138,7 +140,7 @@ def polir_audio_final(
             f"volume=0.12,asetpts=PTS-STARTPTS[music_raw]"
         )
         filtros.append(
-            "[music_raw][narr]sidechaincompress=threshold=0.018:ratio=8:attack=25:release=300[music]"
+            "[music_raw][narr_sc]sidechaincompress=threshold=0.018:ratio=8:attack=25:release=300[music]"
         )
 
     mix_labels = ["[narr]", "[music]"]

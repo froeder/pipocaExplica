@@ -17,6 +17,7 @@ from typing import Any
 
 from pipoca.render.cairo_compat import CAIRO_BACKEND, cairo, hex_to_rgb, rounded_rect, surface_bytes
 from pipoca.render.cenarios import desenhar_cenario, desenhar_vinheta
+from pipoca.render.elementos import desenhar_elementos, resolver_gatilhos
 from pipoca.render.easing import clamp, ease_in_out_cubic, lerp
 from pipoca.render.pipoca_rig import calcular_pose_pipoca, desenhar_pipoca
 from pipoca.render.primitivas import (
@@ -283,11 +284,14 @@ def desenhar_quadro_cena(
     ctx.translate(-cam_cx, -cam_cy)
 
     desenhar_cenario(ctx, cena.cenario, t, cam_pan_x=pan_x, w=WIDTH, h=HEIGHT)
+    desenhar_elementos(ctx, cena, t, "fundo", cam_pan_x=pan_x)
 
     # Imagem de apoio opcional no palco
     surf_apoio = _carregar_imagem_apoio(imagem_apoio_path)
     if surf_apoio is not None:
         _desenhar_imagem_apoio(ctx, surf_apoio, t)
+
+    desenhar_elementos(ctx, cena, t, "meio", cam_pan_x=pan_x)
 
     # Figurantes genéricos no palco
     for fig in cena.figurantes:
@@ -319,6 +323,9 @@ def desenhar_quadro_cena(
         ctx.scale(0.62, 0.62)
         OBJETOS_REGISTRY[pose.held_object](ctx, t, None)  # type: ignore[index]
         ctx.restore()
+
+    # Primeiro plano do cenário (cantos de baixo), por cima da Pipoca
+    desenhar_elementos(ctx, cena, t, "frente", cam_pan_x=pan_x)
 
     ctx.restore()
 
@@ -376,7 +383,7 @@ def _renderizar_cena_worker(
         except OSError:
             pass
 
-    cena = Cena.model_validate(cena_dict)
+    cena = resolver_gatilhos(Cena.model_validate(cena_dict))
     saida_final = Path(saida_cena_str)
     saida_final.parent.mkdir(parents=True, exist_ok=True)
     saida_tmp = saida_final.with_suffix(".tmp.mp4")
@@ -581,6 +588,7 @@ def renderizar_previews(
     gerados: list[Path] = []
 
     for idx, cena in enumerate(roteiro.cenas):
+        cena = resolver_gatilhos(cena)
         t_sample = cena.duracao_segundos * 0.45
         desenhar_quadro_cena(
             ctx,

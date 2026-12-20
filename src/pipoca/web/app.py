@@ -86,10 +86,14 @@ def aplicar_edicoes(roteiro: dict[str, Any], form: dict[str, Any]) -> dict[str, 
         if campo in form:
             novo[campo] = str(form[campo]).strip()
     for i, cena in enumerate(novo.get("cenas", [])):
-        for campo in ("titulo_topo", "subtitulo_topo", "narracao", "prompt_visual", "cenario", "expressao"):
+        for campo in ("titulo_topo", "subtitulo_topo", "narracao", "prompt_visual", "prompt_animacao", "cenario", "expressao"):
             chave = f"cena_{i}_{campo}"
             if chave in form:
-                cena[campo] = str(form[chave]).strip()
+                valor = str(form[chave]).strip()
+                # Mudou o que a cena mostra: o Diretor de animação precisa refazer esta cena.
+                if campo in ("prompt_visual", "prompt_animacao") and valor != (cena.get(campo) or ""):
+                    cena["direcao_ok"] = False
+                cena[campo] = valor
         chave = f"cena_{i}_duracao_segundos"
         if chave in form:
             cena["duracao_segundos"] = float(str(form[chave]).replace(",", "."))
@@ -503,9 +507,10 @@ def create_app(
         cenas_ids = [str(c["id"]) for c in cenas]
         if cenas_ids:
             falta_svg = any(
-                not (o.get("svg") or "").strip()
+                not c.get("direcao_ok")
+                or any(not (o.get("svg") or "").strip() for o in (c.get("objetos") or []))
+                or any(not (e.get("svg") or "").strip() for e in (c.get("elementos_cenario") or []))
                 for c in cenas
-                for o in (c.get("objetos") or [])
             )
             if falta_svg:
                 db.enfileirar_ilustracoes(projeto_id, versao=int(versao["versao"]), forcar=False)

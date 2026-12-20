@@ -15,7 +15,8 @@ from pipoca.db.database import AI_JOB_TYPES, HEAVY_RENDER_JOB_TYPES, Database, u
 from pipoca.omniroute.client import OmniRouteClient, OmniRouteIndisponivel
 from pipoca.omniroute.health import OmniRouteStatus, check_omniroute_sync
 from pipoca.omniroute.scriptwriter import gerar_roteiro
-from pipoca.omniroute.svg_artist import gerar_svgs_cena
+from pipoca.omniroute.diretor import dirigir_cena
+from pipoca.omniroute.svg_artist import gerar_svgs_cena, gerar_svgs_elementos_cenario
 from pipoca.worker.cleanup import limpar_intermediarios_expirados
 from pipoca.worker.producao import executar_narracao, executar_render, executar_transcricao
 from pipoca.worker.publicacao import executar_capa, executar_publicacao
@@ -196,21 +197,43 @@ def executar_ilustracoes(
     client = client_factory(settings, db)
     modelo = runtime_cfg.get("modelo_roteiro") or settings.modelo_roteiro
 
+    tom = str(roteiro.get("tom") or "curioso")
     total = 0
     for idx in indices:
-        if 0 <= idx < len(cenas):
-            total += gerar_svgs_cena(
+        if not (0 <= idx < len(cenas)):
+            continue
+        cena = cenas[idx]
+        # 1) Diretor de animação: um prompt dedicado só para cenário, objetos e movimento.
+        if forcar or not cena.get("direcao_ok"):
+            cena = dirigir_cena(
                 client,
                 modelo=modelo,
                 tema=projeto["tema"],
-                cena=cenas[idx],
+                tom=tom,
+                cena=cena,
                 projeto_id=projeto_id,
-                forcar=forcar,
             )
-
-    if total > 0:
+            cenas[idx] = cena
+            total += 1
+        # 2) SVGs exclusivos dos objetos e dos elementos de cenário desta cena.
+        total += gerar_svgs_cena(
+            client, modelo=modelo, tema=projeto["tema"], cena=cena, projeto_id=projeto_id, forcar=forcar
+        )
+        total += gerar_svgs_elementos_cenario(
+            client, modelo=modelo, tema=projeto["tema"], cena=cena, projeto_id=projeto_id, forcar=forcar
+        )
+        avisos = [a for a in (cena.get("avisos_visuais") or []) if a.startswith("Diretor")]
+        sem_svg = [o.get("label") or o.get("tipo") for o in (cena.get("objetos") or []) if not o.get("svg")]
+        if sem_svg:
+            avisos.append("Sem desenho próprio (vai usar ícone do catálogo): " + ", ".join(map(str, sem_svg)))
+        el_sem_svg = sum(1 for e in (cena.get("elementos_cenario") or []) if not e.get("svg"))
+        if el_sem_svg:
+            avisos.append(f"{el_sem_svg} elemento(s) de cenário sem desenho (não vão aparecer).")
+        cena["avisos_visuais"] = avisos
+        # Salva a cada cena: se o OmniRoute cair no meio, o que já foi feito não se perde.
         db.atualizar_conteudo_versao_roteiro(int(versao_row["id"]), roteiro)
-    logger.info("Ilustrações SVG concluídas (projeto #%s): %s objeto(s) atualizado(s).", projeto_id, total)
+
+    logger.info("Direção + ilustrações concluídas (projeto #%s): %s atualização(ões).", projeto_id, total)
 
 
 def run_worker() -> None:

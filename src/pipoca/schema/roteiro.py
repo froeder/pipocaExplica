@@ -126,6 +126,10 @@ AnimacaoObjeto = Literal[
     "girar",
 ]
 
+CamadaCenario = Literal["fundo", "meio", "frente"]
+
+AnimacaoElemento = Literal["parado", "flutuar", "balancar", "pulso", "piscar", "girar", "deriva"]
+
 _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -176,6 +180,8 @@ class ObjetoCena(BaseModel):
     duracao: float | None = Field(default=None, gt=0.0)
     animacao: AnimacaoObjeto = "pop"
     cor: str | None = None
+    # Palavra da narração que faz o objeto aparecer (sincroniza com a voz no render).
+    palavra_gatilho: str | None = Field(default=None, max_length=40)
 
     @field_validator("cor")
     @classmethod
@@ -183,6 +189,29 @@ class ObjetoCena(BaseModel):
         if v is not None and not _HEX_RE.match(v):
             raise ValueError(f"Cor inválida '{v}'; use formato hexadecimal #RRGGBB.")
         return v
+
+    @field_validator("svg")
+    @classmethod
+    def _normalizar_svg(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        s = v.strip()
+        return s or None
+
+
+class ElementoCenario(BaseModel):
+    """Decoração do cenário gerada pelo Diretor de animação (SVG por camada, com parallax)."""
+
+    descricao_visual: str = Field(..., min_length=1, max_length=240)
+    camada: CamadaCenario = "meio"
+    svg: str | None = Field(default=None, max_length=12000)
+    # Posição em fração do quadro inteiro (1080x1920), não do palco.
+    x: float = Field(0.5, ge=0.0, le=1.0)
+    y: float = Field(0.5, ge=0.0, le=1.0)
+    escala: float = Field(1.0, ge=0.3, le=4.0)
+    animacao: AnimacaoElemento = "parado"
+    opacidade: float = Field(1.0, ge=0.15, le=1.0)
+    espelhar: bool = False
 
     @field_validator("svg")
     @classmethod
@@ -212,6 +241,8 @@ class Cena(BaseModel):
     narracao: str = Field(..., min_length=1, max_length=600)
     imagem_apoio: str | None = Field(default=None, max_length=500)
     prompt_visual: str | None = Field(default=None, max_length=1500)
+    # Prompt dedicado só aos detalhes de cenário, objetos e animação (usado pelo Diretor de animação).
+    prompt_animacao: str | None = Field(default=None, max_length=2500)
     duracao_segundos: float = Field(..., ge=1.0, le=30.0)
     cenario: CenarioTipo = "noite_magica"
     expressao: Expressao = "explicando"
@@ -221,6 +252,9 @@ class Cena(BaseModel):
     acoes_pipoca: list[AcaoPipoca] = Field(default_factory=list)
     figurantes: list[Figurante] = Field(default_factory=list)
     objetos: list[ObjetoCena] = Field(default_factory=list)
+    elementos_cenario: list[ElementoCenario] = Field(default_factory=list, max_length=14)
+    direcao_ok: bool = False
+    avisos_visuais: list[str] = Field(default_factory=list)
     transicao_saida: TransicaoTipo = "corte"
     duracao_transicao: float = Field(0.45, ge=0.15, le=1.2)
     incerto: bool = False

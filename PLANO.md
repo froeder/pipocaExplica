@@ -92,3 +92,16 @@ Painel web + worker em background para gerar vídeos curtos verticais (**1080×1
 - Trilha sonora procedural (pads + batida leve) ou de `assets/musicas/` por tom, efeitos sonoros (`whoosh`, `impacto`, `ding`, `pop`), ducking automático na fala e normalização `loudnorm` (~-14 LUFS).
 - Revisão final das zonas seguras e suíte completa de testes (incluindo render curto de 3 s conferindo duração, resolução e áudio).
 
+
+---
+
+### [x] Etapa 7 — Diretor de animação (prompt dedicado por cena)
+
+- Novo passo `src/pipoca/omniroute/diretor.py`: uma chamada ao OmniRoute **por cena**, só para o visual (o roteirista continua cuidando da fala).
+  - Gera `prompt_animacao` detalhado, 3–8 `elementos_cenario` (camadas `fundo`/`meio`/`frente`) e 3–6 `objetos` com `palavra_gatilho`, ações da Pipoca e câmera.
+  - Mínimos obrigatórios (3 objetos, 3 elementos): se a resposta vier pobre ou inválida, pede correção até 2 vezes; se ainda falhar, grava o motivo em `avisos_visuais` (aparece no painel).
+  - Layout normalizado: objetos presos à faixa segura do palco e afastados entre si; primeiro plano só nos cantos de baixo.
+- `svg_artist.py` também desenha os elementos de cenário (`viewBox 0 0 400 400`).
+- Render (`src/pipoca/render/elementos.py`): elementos rasterizados uma vez (cache) e colados com parallax por camada; camada de fundo escurecida automaticamente; objetos surgem na palavra da narração (`palavra_gatilho` + `palavras_tempo`). Custo por quadro igual ao anterior.
+- O job `ilustracoes` agora roda Diretor → SVGs dos objetos → SVGs do cenário, salvando cena a cena. Editar `prompt_visual` ou `prompt_animacao` no painel faz a cena ser dirigida de novo.
+- Cada cena continua sendo renderizada como um vídeo próprio e juntada com `concat -c copy` no final.

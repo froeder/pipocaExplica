@@ -81,6 +81,13 @@
         <textarea id="pv_{{ i }}" name="cena_{{ i }}_prompt_visual" rows="5" {{ '' if editavel else 'readonly' }}>{{ c.prompt_visual or '' }}</textarea>
       </label>
       <button type="button" class="btn btn-secondary btn-sm" data-copy-from="#pv_{{ i }}">Copiar prompt</button>
+      <label>Direção de animação (só cenário, objetos e movimento — o Diretor detalha a partir daqui)
+        <textarea name="cena_{{ i }}_prompt_animacao" rows="5" placeholder="Ex.: biblioteca à noite, velas acesas, livros flutuando; a varinha aparece quando ela fala 'feitiço'..." {{ '' if editavel else 'readonly' }}>{{ c.prompt_animacao or '' }}</textarea>
+      </label>
+      <p class="muted">
+        {% if c.direcao_ok %}🎬 Dirigida: {{ (c.elementos_cenario or [])|length }} elemento(s) de cenário, {{ (c.objetos or [])|length }} objeto(s).{% else %}🎬 Ainda não passou pelo Diretor de animação.{% endif %}
+      </p>
+      {% for a in (c.avisos_visuais or []) %}<p class="badge badge-warn"><span class="dot"></span>{{ a }}</p>{% endfor %}
       <div class="cena-linha">
         <label>Duração (s) <input type="number" step="0.5" min="1" max="30" name="cena_{{ i }}_duracao_segundos" value="{{ c.duracao_segundos }}" {{ '' if editavel else 'readonly' }}></label>
         <label>Cenário
@@ -150,7 +157,7 @@
   <div class="acoes-roteiro">
     <form method="post" action="/projetos/{{ projeto.id }}/ilustracoes/gerar">
       <input type="hidden" name="versao" value="{{ versao_atual.versao }}">
-      <button class="btn btn-primary" type="submit">✨ Gerar ilustrações SVG</button>
+      <button class="btn btn-primary" type="submit">🎬 Dirigir cenas + gerar SVGs</button>
     </form>
     <form method="post" action="/projetos/{{ projeto.id }}/roteiro/aprovar">
       <input type="hidden" name="versao" value="{{ versao_atual.versao }}">
