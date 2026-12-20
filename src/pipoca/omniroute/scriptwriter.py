@@ -35,6 +35,9 @@ REGRAS DE CONTEÚDO (obrigatórias):
 - Sem pessoas reais desenhadas e sem violência gráfica.
 - Se um fato for incerto, controverso ou não verificado, marque a cena com "incerto": true e explique em "nota_incerteza". Nunca invente fatos com ar de certeza.
 - Algo deve mudar visualmente a cada 1,5 a 3 segundos (objeto novo, plano de câmera, ação da Pipoca).
+- Cada cena deve ter de 3 a 6 objetos e/ou figurantes bem posicionados (nunca cenas vazias), com labels claros e cores variadas.
+- Cada cena deve ter "prompt_visual": um prompt detalhado (80 a 200 palavras, em português) descrevendo a cena como uma ilustração vertical 9:16 estilo desenho animado: cenário, iluminação, paleta de cores, posição e expressão da Pipoca, cada objeto/figurante com forma, cor e detalhes, elementos de fundo e primeiro plano, e movimento de câmera. Sem texto na imagem, sem marcas ou personagens protegidos.
+- O "prompt_visual" é o PROJETO da cena e o render o segue à risca: escreva-o ANTES e depois derive dele os campos "cenario", "figurantes", "objetos" (um item para cada elemento citado, com tipo, label, cor, x/y/escala e animação coerentes com a posição descrita), "planos" de câmera e a ação/expressão da Pipoca. Não cite no prompt nada que não exista nesses campos, e não deixe de listar nos campos o que o prompt cita. Use as cores citadas no prompt nas propriedades "cor".
 
 FORMATO DE SAÍDA:
 Responda APENAS com um objeto JSON válido (sem markdown, sem comentários) neste formato:
@@ -46,6 +49,7 @@ Responda APENAS com um objeto JSON válido (sem markdown, sem comentários) nest
     {{
       "id": str único (snake_case), "titulo_topo": str (curto, caixa alta, até 80), "subtitulo_topo": str,
       "narracao": str (texto falado, até 600), "duracao_segundos": número entre 1 e 30,
+            "prompt_visual": str detalhado (até 1500),
       "cenario": um de [{_lista(sch.CenarioTipo)}],
       "expressao": um de [{_lista(sch.Expressao)}],
       "fantasia": null ou um de [{_lista(sch.Fantasia)}],

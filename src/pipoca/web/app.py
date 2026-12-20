@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shutil
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -85,7 +86,7 @@ def aplicar_edicoes(roteiro: dict[str, Any], form: dict[str, Any]) -> dict[str, 
         if campo in form:
             novo[campo] = str(form[campo]).strip()
     for i, cena in enumerate(novo.get("cenas", [])):
-        for campo in ("titulo_topo", "subtitulo_topo", "narracao", "cenario", "expressao"):
+        for campo in ("titulo_topo", "subtitulo_topo", "narracao", "prompt_visual", "cenario", "expressao"):
             chave = f"cena_{i}_{campo}"
             if chave in form:
                 cena[campo] = str(form[chave]).strip()
@@ -317,6 +318,12 @@ def create_app(
             ultima_versao=versoes[0]["versao"] if versoes else None,
         )
         return templates.TemplateResponse(request, "projeto_detalhe.html", ctx, status_code=status_code)
+
+    @app.post("/projetos/{projeto_id}/excluir")
+    async def projeto_excluir(projeto_id: int) -> RedirectResponse:
+        if db.excluir_projeto(projeto_id):
+            shutil.rmtree(cfg.data_dir / "projetos" / str(projeto_id), ignore_errors=True)
+        return RedirectResponse(url="/", status_code=303)
 
     @app.get("/projetos/{projeto_id}", response_class=HTMLResponse)
     async def projeto_detalhe(request: Request, projeto_id: int, versao: int | None = None) -> HTMLResponse:

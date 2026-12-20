@@ -253,6 +253,18 @@ a:hover {
   text-decoration: none;
 }
 
+.btn-danger {
+  background: transparent;
+  color: #fca5a5;
+  border-color: #7f1d1d;
+}
+
+.btn-danger:hover {
+  background: #7f1d1d;
+  color: #fff;
+  text-decoration: none;
+}
+
 .btn-success {
   background: var(--green);
   color: #062111;

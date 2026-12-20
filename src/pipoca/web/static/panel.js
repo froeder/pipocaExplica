@@ -52,6 +52,21 @@
       });
     });
 
+    document.querySelectorAll("[data-copy-from]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const src = document.querySelector(btn.getAttribute("data-copy-from"));
+        if (!src) return;
+        try {
+          await navigator.clipboard.writeText(src.value);
+          const original = btn.textContent;
+          btn.textContent = "Copiado!";
+          window.setTimeout(function () { btn.textContent = original; }, 2000);
+        } catch (_err) {
+          // Fallback silencioso
+        }
+      });
+    });
+
     document.querySelectorAll("[data-copy-pub]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         const title = (document.querySelector("[name='titulo_publicacao']") || {}).value || "";

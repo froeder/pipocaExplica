@@ -235,6 +235,12 @@ class Database:
             row = conn.execute("SELECT * FROM projetos WHERE id = ?", (projeto_id,)).fetchone()
             return dict(row) if row else None
 
+    def excluir_projeto(self, projeto_id: int) -> bool:
+        """Remove o projeto; versões e jobs saem em cascata e os logs ficam sem projeto."""
+        with self.session(write=True) as conn:
+            cur = conn.execute("DELETE FROM projetos WHERE id = ?", (projeto_id,))
+            return cur.rowcount > 0
+
     def atualizar_status_projeto(self, projeto_id: int, status: str) -> None:
         with self.session(write=True) as conn:
             conn.execute(

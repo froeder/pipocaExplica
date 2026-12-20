@@ -102,6 +102,18 @@ ObjetoTipo = Literal[
     "calculadora",
     "globo",
     "grafico",
+    "lampada",
+    "foguete",
+    "engrenagem",
+    "atomo",
+    "relogio",
+    "cadeado",
+    "chave",
+    "planeta",
+    "nuvem",
+    "arvore",
+    "casa",
+    "bussola",
 ]
 
 AnimacaoObjeto = Literal[
@@ -189,6 +201,7 @@ class Cena(BaseModel):
     subtitulo_topo: str = Field("", max_length=80)
     narracao: str = Field(..., min_length=1, max_length=600)
     imagem_apoio: str | None = Field(default=None, max_length=500)
+    prompt_visual: str | None = Field(default=None, max_length=1500)
     duracao_segundos: float = Field(..., ge=1.0, le=30.0)
     cenario: CenarioTipo = "noite_magica"
     expressao: Expressao = "explicando"

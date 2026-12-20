@@ -13,7 +13,8 @@
 <div class="project-list">
   {% for p in projetos %}
   {% set dest = '/projetos/' ~ p.id ~ '/resultado' if p.status == 'concluido' else ('/projetos/' ~ p.id ~ '/producao' if p.status == 'produzindo' else '/projetos/' ~ p.id) %}
-  <a class="project-item" href="{{ dest }}">
+  <div class="project-row" style="display:flex;align-items:stretch;gap:8px;">
+  <a class="project-item" href="{{ dest }}" style="flex:1;">
     <div>
       <div class="project-title">{{ p.tema }}</div>
       <div class="muted">
@@ -29,6 +30,11 @@
       <span class="project-arrow" aria-hidden="true">→</span>
     </div>
   </a>
+  <form method="post" action="/projetos/{{ p.id }}/excluir" style="display:flex;"
+        onsubmit="return confirm('Apagar o projeto #{{ p.id }} e todos os arquivos dele (áudio, vídeo, capas)? Isso não pode ser desfeito.');">
+    <button class="btn btn-danger" type="submit" title="Apagar projeto">🗑 Apagar</button>
+  </form>
+  </div>
   {% endfor %}
 </div>
 {% else %}

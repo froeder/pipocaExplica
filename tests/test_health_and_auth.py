@@ -103,3 +103,38 @@ def test_criar_projeto_e_salvar_configuracoes(tmp_path: Path) -> None:
     assert "Configurações salvas com sucesso." in cfg_resp.text
     assert 'value="gpt-4o"' in cfg_resp.text
     assert 'value="10:00"' in cfg_resp.text
+
+
+def test_excluir_projeto_apaga_registro_e_arquivos(tmp_path: Path) -> None:
+    client = _make_client(tmp_path, senha="")
+    resp = client.post(
+        "/projetos/novo",
+        data={"tema": "Tema a apagar", "tom": "curioso", "duracao_alvo": "45", "fantasia": ""},
+        follow_redirects=False,
+    )
+    url = resp.headers["location"]
+    pid = url.rstrip("/").split("/")[-1]
+    pasta = tmp_path / "data" / "projetos" / pid
+    pasta.mkdir(parents=True, exist_ok=True)
+    (pasta / "video_final.mp4").write_bytes(b"x")
+
+    apagar = client.post(f"/projetos/{pid}/excluir", follow_redirects=False)
+    assert apagar.status_code == 303
+    assert not pasta.exists()
+    assert "Tema a apagar" not in client.get("/").text
+
+
+def test_todos_objetos_do_catalogo_desenham() -> None:
+    from pipoca.render.cairo_compat import cairo
+    from pipoca.render.primitivas import OBJETOS_REGISTRY
+    from pipoca.schema.roteiro import ObjetoTipo
+    from typing import get_args
+
+    assert set(get_args(ObjetoTipo)) == set(OBJETOS_REGISTRY)
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 400, 400)
+    ctx = cairo.Context(surf)
+    for fn in OBJETOS_REGISTRY.values():
+        ctx.save()
+        ctx.translate(200, 200)
+        fn(ctx, 1.3, None)
+        ctx.restore()

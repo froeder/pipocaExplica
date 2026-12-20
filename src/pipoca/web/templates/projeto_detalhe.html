@@ -72,6 +72,10 @@
       <label>Título no topo <input name="cena_{{ i }}_titulo_topo" value="{{ c.titulo_topo }}" {{ '' if editavel else 'readonly' }}></label>
       <label>Subtítulo <input name="cena_{{ i }}_subtitulo_topo" value="{{ c.subtitulo_topo }}" {{ '' if editavel else 'readonly' }}></label>
       <label>Narração <textarea name="cena_{{ i }}_narracao" rows="3" {{ '' if editavel else 'readonly' }}>{{ c.narracao }}</textarea></label>
+      <label>Prompt visual da cena (detalhes para gerar a imagem/cena)
+        <textarea id="pv_{{ i }}" name="cena_{{ i }}_prompt_visual" rows="5" {{ '' if editavel else 'readonly' }}>{{ c.prompt_visual or '' }}</textarea>
+      </label>
+      <button type="button" class="btn btn-secondary btn-sm" data-copy-from="#pv_{{ i }}">Copiar prompt</button>
       <div class="cena-linha">
         <label>Duração (s) <input type="number" step="0.5" min="1" max="30" name="cena_{{ i }}_duracao_segundos" value="{{ c.duracao_segundos }}" {{ '' if editavel else 'readonly' }}></label>
         <label>Cenário

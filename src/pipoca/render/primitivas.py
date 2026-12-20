@@ -468,7 +468,298 @@ def _obj_grafico(ctx: cairo.Context, t: float, cor: str | None) -> None:
     ctx.restore()
 
 
+def _contorno(ctx: cairo.Context, largura: float = 4.0) -> None:
+    """Preenche o caminho atual preservando-o e o contorna em tom escuro."""
+    ctx.fill_preserve()
+    ctx.save()
+    ctx.set_source_rgba(0.04, 0.05, 0.09, 0.85)
+    ctx.set_line_width(largura)
+    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+    ctx.stroke()
+    ctx.restore()
+
+
+def _obj_lampada(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    brilho = 0.55 + 0.25 * math.sin(t * 4.0)
+    g = cairo.RadialGradient(0.0, -20.0, 10.0, 0.0, -20.0, 120.0)
+    g.add_color_stop_rgba(0.0, *hex_to_rgba(cor or COR_AMARELO, brilho))
+    g.add_color_stop_rgba(1.0, *hex_to_rgba(cor or COR_AMARELO, 0.0))
+    ctx.set_source(g)
+    ctx.arc(0.0, -20.0, 120.0, 0.0, math.tau)
+    ctx.fill()
+    ctx.set_source_rgb(*hex_to_rgb(cor or COR_AMARELO))
+    ctx.arc(0.0, -22.0, 52.0, 0.0, math.tau)
+    _contorno(ctx)
+    ctx.set_source_rgb(*hex_to_rgb("#9AA3B8"))
+    rounded_rect(ctx, -26.0, 24.0, 52.0, 38.0, 8.0)
+    _contorno(ctx)
+    ctx.set_source_rgb(*hex_to_rgb("#FFFFFF"))
+    ctx.set_line_width(5.0)
+    ctx.move_to(-14.0, -4.0)
+    ctx.line_to(-6.0, -30.0)
+    ctx.line_to(6.0, -4.0)
+    ctx.line_to(14.0, -30.0)
+    ctx.stroke()
+    ctx.restore()
+
+
+def _obj_foguete(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    ctx.rotate(0.35)
+    ctx.translate(0.0, math.sin(t * 6.0) * 4.0)
+    chama = 26.0 + 10.0 * math.sin(t * 18.0)
+    ctx.set_source_rgb(*hex_to_rgb("#FF9F1C"))
+    ctx.move_to(-16.0, 62.0)
+    ctx.line_to(0.0, 62.0 + chama * 2.0)
+    ctx.line_to(16.0, 62.0)
+    ctx.close_path()
+    ctx.fill()
+    ctx.set_source_rgb(*hex_to_rgb("#E63946"))
+    ctx.move_to(-30.0, 20.0)
+    ctx.line_to(-62.0, 70.0)
+    ctx.line_to(-24.0, 56.0)
+    ctx.close_path()
+    ctx.move_to(30.0, 20.0)
+    ctx.line_to(62.0, 70.0)
+    ctx.line_to(24.0, 56.0)
+    ctx.close_path()
+    _contorno(ctx, 3.5)
+    ctx.set_source_rgb(*hex_to_rgb(cor or "#F1F5F9"))
+    ctx.move_to(0.0, -100.0)
+    ctx.curve_to(46.0, -50.0, 36.0, 30.0, 28.0, 66.0)
+    ctx.line_to(-28.0, 66.0)
+    ctx.curve_to(-36.0, 30.0, -46.0, -50.0, 0.0, -100.0)
+    _contorno(ctx)
+    ctx.set_source_rgb(*hex_to_rgb(COR_CIANO))
+    ctx.arc(0.0, -20.0, 16.0, 0.0, math.tau)
+    _contorno(ctx, 3.5)
+    ctx.restore()
+
+
+def _engrenagem_path(ctx: cairo.Context, r_ext: float, r_int: float, dentes: int) -> None:
+    ctx.new_path()
+    passo = math.tau / dentes
+    for i in range(dentes):
+        a = i * passo
+        for ang, raio in ((a, r_int), (a + passo * 0.15, r_ext), (a + passo * 0.5, r_ext), (a + passo * 0.65, r_int)):
+            px, py = math.cos(ang) * raio, math.sin(ang) * raio
+            if i == 0 and ang == a:
+                ctx.move_to(px, py)
+            else:
+                ctx.line_to(px, py)
+    ctx.close_path()
+
+
+def _obj_engrenagem(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    ctx.rotate(t * 0.9)
+    ctx.set_source_rgb(*hex_to_rgb(cor or "#9AA3B8"))
+    _engrenagem_path(ctx, 78.0, 62.0, 10)
+    _contorno(ctx)
+    ctx.set_source_rgb(*hex_to_rgb("#1B2236"))
+    ctx.arc(0.0, 0.0, 26.0, 0.0, math.tau)
+    ctx.fill()
+    ctx.restore()
+
+
+def _obj_atomo(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    c = cor or COR_CIANO
+    ctx.set_line_width(5.0)
+    for k in range(3):
+        ctx.save()
+        ctx.rotate(k * math.pi / 3.0)
+        ctx.scale(1.0, 0.36)
+        ctx.set_source_rgba(*hex_to_rgba(c, 0.9))
+        ctx.arc(0.0, 0.0, 88.0, 0.0, math.tau)
+        ctx.stroke()
+        ctx.restore()
+        ang = t * 2.4 + k * 2.1
+        ctx.save()
+        ctx.rotate(k * math.pi / 3.0)
+        ctx.set_source_rgb(*hex_to_rgb(COR_AMARELO))
+        ctx.arc(math.cos(ang) * 88.0, math.sin(ang) * 88.0 * 0.36, 9.0, 0.0, math.tau)
+        ctx.fill()
+        ctx.restore()
+    ctx.set_source_rgb(*hex_to_rgb(COR_ROSA))
+    ctx.arc(0.0, 0.0, 17.0, 0.0, math.tau)
+    _contorno(ctx, 3.5)
+    ctx.restore()
+
+
+def _obj_relogio(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    ctx.set_source_rgb(*hex_to_rgb(cor or COR_AMARELO))
+    ctx.arc(0.0, 0.0, 78.0, 0.0, math.tau)
+    _contorno(ctx, 6.0)
+    ctx.set_source_rgb(*hex_to_rgb("#FFFDF5"))
+    ctx.arc(0.0, 0.0, 64.0, 0.0, math.tau)
+    ctx.fill()
+    ctx.set_source_rgb(*hex_to_rgb("#1B2236"))
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+    for h in range(12):
+        a = h * math.pi / 6.0
+        ctx.set_line_width(4.0 if h % 3 else 7.0)
+        ctx.move_to(math.cos(a) * 52.0, math.sin(a) * 52.0)
+        ctx.line_to(math.cos(a) * 60.0, math.sin(a) * 60.0)
+        ctx.stroke()
+    for ang, comp, larg in ((t * 0.3, 34.0, 7.0), (t * 3.6, 50.0, 4.0)):
+        ctx.set_line_width(larg)
+        ctx.move_to(0.0, 0.0)
+        ctx.line_to(math.cos(ang - math.pi / 2) * comp, math.sin(ang - math.pi / 2) * comp)
+        ctx.stroke()
+    ctx.restore()
+
+
+def _obj_cadeado(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    abre = 0.5 + 0.5 * math.sin(t * 1.6)
+    ctx.set_source_rgb(*hex_to_rgb("#C8CFDD"))
+    ctx.set_line_width(14.0)
+    ctx.arc(0.0, -22.0 - 8.0 * abre, 34.0, math.pi, math.tau)
+    ctx.line_to(34.0, -6.0)
+    ctx.move_to(-34.0, -22.0 - 8.0 * abre)
+    ctx.line_to(-34.0, -6.0)
+    ctx.stroke()
+    ctx.set_source_rgb(*hex_to_rgb(cor or COR_AMARELO))
+    rounded_rect(ctx, -56.0, -8.0, 112.0, 88.0, 16.0)
+    _contorno(ctx)
+    ctx.set_source_rgb(*hex_to_rgb("#1B2236"))
+    ctx.arc(0.0, 28.0, 11.0, 0.0, math.tau)
+    ctx.fill()
+    ctx.rectangle(-5.0, 30.0, 10.0, 26.0)
+    ctx.fill()
+    ctx.restore()
+
+
+def _obj_chave(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    ctx.rotate(-0.5 + math.sin(t * 2.0) * 0.05)
+    ctx.set_source_rgb(*hex_to_rgb(cor or COR_AMARELO))
+    ctx.arc(-58.0, 0.0, 34.0, 0.0, math.tau)
+    _contorno(ctx)
+    rounded_rect(ctx, -26.0, -9.0, 124.0, 18.0, 6.0)
+    _contorno(ctx, 3.5)
+    ctx.rectangle(62.0, 8.0, 14.0, 28.0)
+    ctx.rectangle(84.0, 8.0, 12.0, 20.0)
+    ctx.fill()
+    ctx.set_source_rgb(*hex_to_rgb("#1B2236"))
+    ctx.arc(-58.0, 0.0, 14.0, 0.0, math.tau)
+    ctx.fill()
+    ctx.restore()
+
+
+def _obj_planeta(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    ctx.rotate(-0.35)
+    ctx.set_source_rgba(*hex_to_rgba("#F5C542", 0.9))
+    ctx.set_line_width(10.0)
+    ctx.save()
+    ctx.scale(1.0, 0.28)
+    ctx.arc(0.0, 0.0, 112.0, math.pi, math.tau)
+    ctx.restore()
+    ctx.stroke()
+    ctx.set_source_rgb(*hex_to_rgb(cor or "#7B6CF6"))
+    ctx.arc(0.0, 0.0, 68.0, 0.0, math.tau)
+    _contorno(ctx)
+    ctx.set_source_rgba(1.0, 1.0, 1.0, 0.18)
+    for oy in (-26.0, 2.0, 28.0):
+        ctx.set_line_width(9.0)
+        ctx.move_to(-math.sqrt(max(0.0, 68.0**2 - oy**2)) + 6.0, oy)
+        ctx.line_to(math.sqrt(max(0.0, 68.0**2 - oy**2)) - 6.0, oy)
+        ctx.stroke()
+    ctx.set_source_rgba(*hex_to_rgba("#F5C542", 0.9))
+    ctx.set_line_width(10.0)
+    ctx.save()
+    ctx.scale(1.0, 0.28)
+    ctx.arc(0.0, 0.0, 112.0, 0.0, math.pi)
+    ctx.restore()
+    ctx.stroke()
+    ctx.restore()
+
+
+def _obj_nuvem(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    ctx.translate(math.sin(t * 1.2) * 8.0, 0.0)
+    ctx.set_source_rgb(*hex_to_rgb(cor or "#EAF2FF"))
+    for cx, cy, r in ((-46.0, 14.0, 34.0), (-8.0, -14.0, 44.0), (38.0, 6.0, 36.0), (0.0, 22.0, 36.0)):
+        ctx.arc(cx, cy, r, 0.0, math.tau)
+        ctx.fill()
+    ctx.restore()
+
+
+def _obj_arvore(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    ctx.set_source_rgb(*hex_to_rgb("#7A4B2A"))
+    rounded_rect(ctx, -14.0, 20.0, 28.0, 70.0, 6.0)
+    _contorno(ctx, 3.5)
+    ctx.rotate(math.sin(t * 1.5) * 0.015)
+    ctx.set_source_rgb(*hex_to_rgb(cor or "#3FB06B"))
+    for cx, cy, r in ((0.0, -34.0, 46.0), (-34.0, 4.0, 38.0), (34.0, 4.0, 38.0)):
+        ctx.arc(cx, cy, r, 0.0, math.tau)
+        _contorno(ctx, 3.5)
+    ctx.restore()
+
+
+def _obj_casa(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    ctx.set_source_rgb(*hex_to_rgb("#F3E3C3"))
+    ctx.rectangle(-60.0, -10.0, 120.0, 82.0)
+    _contorno(ctx)
+    ctx.set_source_rgb(*hex_to_rgb(cor or "#E4572E"))
+    ctx.move_to(-78.0, -8.0)
+    ctx.line_to(0.0, -74.0)
+    ctx.line_to(78.0, -8.0)
+    ctx.close_path()
+    _contorno(ctx)
+    ctx.set_source_rgb(*hex_to_rgb("#6E472B"))
+    ctx.rectangle(-14.0, 30.0, 28.0, 42.0)
+    ctx.fill()
+    ctx.set_source_rgba(*hex_to_rgba(COR_AMARELO, 0.75 + 0.25 * math.sin(t * 3.0)))
+    ctx.rectangle(-48.0, 8.0, 24.0, 22.0)
+    ctx.rectangle(24.0, 8.0, 24.0, 22.0)
+    ctx.fill()
+    ctx.restore()
+
+
+def _obj_bussola(ctx: cairo.Context, t: float, cor: str | None) -> None:
+    ctx.save()
+    ctx.set_source_rgb(*hex_to_rgb(cor or "#C9A227"))
+    ctx.arc(0.0, 0.0, 78.0, 0.0, math.tau)
+    _contorno(ctx, 6.0)
+    ctx.set_source_rgb(*hex_to_rgb("#FFFDF5"))
+    ctx.arc(0.0, 0.0, 64.0, 0.0, math.tau)
+    ctx.fill()
+    ctx.rotate(math.sin(t * 1.8) * 0.5 + 0.6)
+    ctx.set_source_rgb(*hex_to_rgb("#E63946"))
+    ctx.move_to(0.0, -56.0)
+    ctx.line_to(12.0, 0.0)
+    ctx.line_to(-12.0, 0.0)
+    ctx.close_path()
+    ctx.fill()
+    ctx.set_source_rgb(*hex_to_rgb("#1B2236"))
+    ctx.move_to(0.0, 56.0)
+    ctx.line_to(12.0, 0.0)
+    ctx.line_to(-12.0, 0.0)
+    ctx.close_path()
+    ctx.fill()
+    ctx.restore()
+
+
 OBJETOS_REGISTRY: dict[ObjetoTipo, Callable[[cairo.Context, float, str | None], None]] = {
+    "lampada": _obj_lampada,
+    "foguete": _obj_foguete,
+    "engrenagem": _obj_engrenagem,
+    "atomo": _obj_atomo,
+    "relogio": _obj_relogio,
+    "cadeado": _obj_cadeado,
+    "chave": _obj_chave,
+    "planeta": _obj_planeta,
+    "nuvem": _obj_nuvem,
+    "arvore": _obj_arvore,
+    "casa": _obj_casa,
+    "bussola": _obj_bussola,
     "varinha": _obj_varinha,
     "escudo_coracao": _obj_escudo_coracao,
     "raio_energia": _obj_raio_energia,
