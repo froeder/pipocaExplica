@@ -33,6 +33,13 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+pipoca = [
+    "web/templates/*.html",
+    "web/templates/**/*.html",
+    "web/static/*",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
