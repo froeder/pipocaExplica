@@ -77,7 +77,7 @@ Painel web + worker em background para gerar vídeos curtos verticais (**1080×1
 
 ---
 
-### [ ] Etapa 5 — Capas e Pacote de Publicação
+### [x] Etapa 5 — Capas e Pacote de Publicação (Concluída)
 
 - Integração com `/v1/images/generations` para fundos de capa, cenários ilustrados e `imagem_apoio`.
 - Gerador de 2–3 opções de capa (1080×1920) com fundo + Pipoca e título desenhados por cima pelo renderizador.

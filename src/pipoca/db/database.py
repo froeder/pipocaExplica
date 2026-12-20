@@ -158,6 +158,20 @@ class Database:
     def init_db(self) -> None:
         with self.session(write=False) as conn:
             conn.executescript(SCHEMA_SQL)
+            colunas = {row["name"] for row in conn.execute("PRAGMA table_info(projetos)").fetchall()}
+            novas_colunas = {
+                "titulo_publicacao": "TEXT",
+                "descricao_publicacao": "TEXT",
+                "hashtags_publicacao": "TEXT",
+                "capa_escolhida": "TEXT",
+                "video_final_path": "TEXT",
+                "aprovado_final_em": "TEXT",
+                "intermediarios_limpos_em": "TEXT",
+                "duracao_ultimo_render_ms": "INTEGER",
+            }
+            for coluna, tipo in novas_colunas.items():
+                if coluna not in colunas:
+                    conn.execute(f"ALTER TABLE projetos ADD COLUMN {coluna} {tipo}")
 
     def ping(self) -> bool:
         try:
@@ -226,6 +240,35 @@ class Database:
             conn.execute(
                 "UPDATE projetos SET status = ?, updated_at = ? WHERE id = ?",
                 (status, utc_now_iso(), projeto_id),
+            )
+
+    def atualizar_publicacao(
+        self,
+        projeto_id: int,
+        *,
+        titulo: str | None = None,
+        descricao: str | None = None,
+        hashtags: str | None = None,
+        capa_escolhida: str | None = None,
+    ) -> None:
+        campos: dict[str, str] = {}
+        if titulo is not None:
+            campos["titulo_publicacao"] = titulo
+        if descricao is not None:
+            campos["descricao_publicacao"] = descricao
+        if hashtags is not None:
+            campos["hashtags_publicacao"] = hashtags
+        if capa_escolhida is not None:
+            campos["capa_escolhida"] = capa_escolhida
+        if not campos:
+            return
+        campos["updated_at"] = utc_now_iso()
+        set_clause = ", ".join(f"{chave} = ?" for chave in campos)
+        valores = list(campos.values()) + [projeto_id]
+        with self.session(write=True) as conn:
+            conn.execute(
+                f"UPDATE projetos SET {set_clause} WHERE id = ?",
+                valores,
             )
 
     def listar_versoes_roteiro(self, projeto_id: int) -> list[dict[str, Any]]:
@@ -449,6 +492,19 @@ class Database:
         )
         self.atualizar_status_projeto(projeto_id, "produzindo")
         return job
+
+    def enfileirar_capa(self, projeto_id: int) -> dict[str, Any]:
+        job = self.enfileirar_job(projeto_id, "capa", payload={"quantidade": 3})
+        self.atualizar_status_projeto(projeto_id, "produzindo")
+        return job
+
+    def enfileirar_publicacao(self, projeto_id: int) -> list[dict[str, Any]]:
+        criados = [
+            self.enfileirar_job(projeto_id, "capa", payload={"quantidade": 3}),
+            self.enfileirar_job(projeto_id, "publicacao", payload={"gerar_pacote": True}),
+        ]
+        self.atualizar_status_projeto(projeto_id, "produzindo")
+        return criados
 
     def tem_jobs_pendentes(self, projeto_id: int) -> bool:
         with self.session() as conn:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, get_args
@@ -37,6 +38,7 @@ from pipoca.worker.producao import (
     video_cena_path,
     video_final_path,
 )
+from pipoca.worker.publicacao import capa_path, pacote_path, publicacao_dir
 
 WEB_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = WEB_DIR / "templates"
@@ -482,6 +484,100 @@ def create_app(
         if not vp.is_file():
             return JSONResponse({"detail": "Vídeo ainda não renderizado"}, status_code=404)
         return FileResponse(vp, media_type="video/mp4", filename=f"pipoca_projeto_{projeto_id}.mp4")
+
+    @app.get("/projetos/{projeto_id}/resultado", response_class=HTMLResponse)
+    async def projeto_resultado(request: Request, projeto_id: int) -> HTMLResponse:
+        projeto = db.obter_projeto(projeto_id)
+        if not projeto:
+            return templates.TemplateResponse(request, "404.html", _base_context(request, active_nav="projetos"), status_code=404)
+        versao = db.obter_versao_aprovada(projeto_id) or db.obter_versao_roteiro(projeto_id)
+        roteiro = json.loads(versao["conteudo_json"]) if versao else None
+        diretorio = publicacao_dir(cfg.data_dir, projeto_id)
+        capas = [capa_path(cfg.data_dir, projeto_id, i) for i in range(1, 4)]
+        capas_existentes = [p for p in capas if p.is_file() and p.stat().st_size > 0]
+        vfinal = video_final_path(cfg.data_dir, projeto_id)
+        tem_video = vfinal.is_file() and vfinal.stat().st_size > 0
+        ctx = _base_context(request, active_nav="projetos")
+        ctx.update({
+            "projeto": projeto,
+            "roteiro": roteiro,
+            "tem_video": tem_video,
+            "video_url": f"/projetos/{projeto_id}/video",
+            "capas": [
+                {"numero": i + 1, "url": f"/projetos/{projeto_id}/capas/{i + 1}", "selecionada": str(p) == (projeto.get("capa_escolhida") or "")}
+                for i, p in enumerate(capas)
+                if p.is_file() and p.stat().st_size > 0
+            ],
+            "pacote_url": f"/projetos/{projeto_id}/pacote",
+            "tem_pacote": pacote_path(cfg.data_dir, projeto_id).is_file(),
+            "jobs": db.listar_jobs_projeto(projeto_id, limit=100),
+        })
+        return templates.TemplateResponse(request, "resultado.html", ctx)
+
+    @app.post("/projetos/{projeto_id}/resultado/gerar")
+    async def resultado_gerar(projeto_id: int) -> RedirectResponse:
+        if db.obter_projeto(projeto_id):
+            db.enfileirar_publicacao(projeto_id)
+        return RedirectResponse(url=f"/projetos/{projeto_id}/resultado", status_code=303)
+
+    @app.post("/projetos/{projeto_id}/resultado/capas")
+    async def resultado_regenerar_capas(projeto_id: int) -> RedirectResponse:
+        if db.obter_projeto(projeto_id):
+            db.enfileirar_capa(projeto_id)
+        return RedirectResponse(url=f"/projetos/{projeto_id}/resultado", status_code=303)
+
+    @app.post("/projetos/{projeto_id}/resultado/editar")
+    async def resultado_editar(
+        projeto_id: int,
+        titulo_publicacao: str = Form(""),
+        descricao_publicacao: str = Form(""),
+        hashtags_publicacao: str = Form(""),
+        capa_escolhida: str = Form(""),
+    ) -> RedirectResponse:
+        if db.obter_projeto(projeto_id):
+            capa_numero = capa_escolhida.strip()
+            capa = capa_path(cfg.data_dir, projeto_id, int(capa_numero)) if capa_numero.isdigit() else None
+            db.atualizar_publicacao(
+                projeto_id,
+                titulo=titulo_publicacao.strip(),
+                descricao=descricao_publicacao.strip(),
+                hashtags=hashtags_publicacao.strip(),
+                capa_escolhida=str(capa) if capa and capa.is_file() else None,
+            )
+        return RedirectResponse(url=f"/projetos/{projeto_id}/resultado", status_code=303)
+
+    @app.get("/projetos/{projeto_id}/capas/{numero}")
+    async def servir_capa(projeto_id: int, numero: int):
+        if numero < 1 or numero > 3:
+            return JSONResponse({"detail": "Capa inexistente"}, status_code=404)
+        cp = capa_path(cfg.data_dir, projeto_id, numero)
+        if not cp.is_file():
+            return JSONResponse({"detail": "Capa ainda não gerada"}, status_code=404)
+        return FileResponse(cp, media_type="image/png", filename=f"capa_{numero}.png")
+
+    @app.get("/projetos/{projeto_id}/pacote")
+    async def servir_pacote(projeto_id: int):
+        projeto = db.obter_projeto(projeto_id)
+        if not projeto:
+            return JSONResponse({"detail": "Projeto não encontrado"}, status_code=404)
+        destino = pacote_path(cfg.data_dir, projeto_id)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(destino, "w", compression=zipfile.ZIP_DEFLATED) as pacote:
+            vp = video_final_path(cfg.data_dir, projeto_id)
+            if vp.is_file():
+                pacote.write(vp, "video_final.mp4")
+            for numero in range(1, 4):
+                cp = capa_path(cfg.data_dir, projeto_id, numero)
+                if cp.is_file():
+                    pacote.write(cp, f"capa_{numero}.png")
+            meta = {
+                "titulo": projeto.get("titulo_publicacao") or "",
+                "descricao": projeto.get("descricao_publicacao") or "",
+                "hashtags": projeto.get("hashtags_publicacao") or "",
+                "capa_escolhida": projeto.get("capa_escolhida") or "",
+            }
+            pacote.writestr("publicacao.json", json.dumps(meta, ensure_ascii=False, indent=2))
+        return FileResponse(destino, media_type="application/zip", filename=f"pipoca_projeto_{projeto_id}_pacote.zip")
 
     @app.post("/api/tts-teste")
     async def api_tts_teste(

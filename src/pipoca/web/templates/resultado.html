@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Resultado — {{ projeto.tema }} — Pipoca Explica{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Resultado · {{ projeto.tema }}</h1>
+    <div class="muted">
+      Projeto #{{ projeto.id }} ·
+      <a href="/projetos/{{ projeto.id }}/producao">← Produção</a>
+    </div>
+  </div>
+  <div class="header-actions">
+    <form method="post" action="/projetos/{{ projeto.id }}/resultado/gerar">
+      <button class="btn btn-primary" type="submit">Gerar capas e metadados</button>
+    </form>
+  </div>
+</div>
+
+{% if tem_video %}
+<div class="card">
+  <div class="producao-topo">
+    <h2>Vídeo final</h2>
+    <a class="btn btn-secondary" href="{{ video_url }}" download>Baixar MP4</a>
+  </div>
+  <video class="video-preview" controls playsinline src="{{ video_url }}"></video>
+</div>
+{% else %}
+<div class="card"><p class="muted">O vídeo final ainda não está disponível.</p></div>
+{% endif %}
+
+<div class="card">
+  <div class="producao-topo">
+    <div>
+      <h2>Capas</h2>
+      <p class="muted">Escolha uma das opções verticais 1080×1920.</p>
+    </div>
+    <form method="post" action="/projetos/{{ projeto.id }}/resultado/capas">
+      <button class="btn btn-secondary" type="submit">Gerar novas opções</button>
+    </form>
+  </div>
+
+  {% if capas %}
+  <div class="capa-grid">
+    {% for capa in capas %}
+    <div class="capa-card {% if capa.selecionada %}capa-selecionada{% endif %}">
+      <img src="{{ capa.url }}" alt="Opção de capa {{ capa.numero }}">
+      {% if capa.selecionada %}<span class="badge badge-ok"><span class="dot"></span>Selecionada</span>{% endif %}
+      <a class="btn btn-secondary" href="{{ capa.url }}" download>Baixar capa {{ capa.numero }}</a>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">Nenhuma capa gerada ainda.</p>
+  {% endif %}
+</div>
+
+<form class="card" method="post" action="/projetos/{{ projeto.id }}/resultado/editar">
+  <h2>Título, descrição e hashtags</h2>
+  <label>Título
+    <input name="titulo_publicacao" value="{{ projeto.titulo_publicacao or roteiro.titulo if roteiro else projeto.titulo_publicacao or projeto.tema }}" maxlength="120">
+  </label>
+  <label>Descrição
+    <textarea name="descricao_publicacao" rows="5">{{ projeto.descricao_publicacao or '' }}</textarea>
+  </label>
+  <label>Hashtags
+    <input name="hashtags_publicacao" value="{{ projeto.hashtags_publicacao or '' }}" placeholder="#PipocaExplica #Educacao">
+  </label>
+  <label>Capa selecionada
+    <select name="capa_escolhida">
+      <option value="">Nenhuma</option>
+      {% for capa in capas %}
+      <option value="{{ capa.numero }}" {{ 'selected' if capa.selecionada }}>Capa {{ capa.numero }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button class="btn btn-primary" type="submit">Salvar publicação</button>
+</form>
+
+<div class="card">
+  <div class="producao-topo">
+    <div>
+      <h2>Pacote de publicação</h2>
+      <p class="muted">Vídeo, capas e metadados em um único ZIP. Sem publicação automática.</p>
+    </div>
+    {% if tem_video or capas %}
+    <a class="btn btn-primary" href="{{ pacote_url }}" download>Baixar pacote ZIP</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Jobs de publicação</h2>
+  {% if jobs %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>Etapa</th><th>Status</th><th>Erro</th></tr></thead>
+      <tbody>
+      {% for j in jobs %}
+      <tr>
+        <td>{{ j.id }}</td>
+        <td>{{ j.tipo }}</td>
+        <td><span class="badge {% if j.status == 'concluido' %}badge-ok{% elif j.status == 'erro' %}badge-err{% else %}badge-info{% endif %}"><span class="dot"></span>{{ status_label(j.status) }}</span></td>
+        <td class="muted">{{ j.erro_mensagem or '—' }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">Nenhum job registrado.</p>
+  {% endif %}
+</div>
+{% endblock %}

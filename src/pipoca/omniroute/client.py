@@ -211,3 +211,47 @@ class OmniRouteClient:
             "text": getattr(resp, "text", "") or "",
             "words": words,
         }
+
+    def gerar_imagens(
+        self,
+        prompt: str,
+        modelo: str,
+        projeto_id: int | None = None,
+        quantidade: int = 3,
+        tamanho: str = "1080x1920",
+    ) -> list[bytes]:
+        """Gera imagens pela API compatível e devolve bytes PNG/JPEG."""
+        quantidade = max(1, min(quantidade, 4))
+        resp = self._executar(
+            "capa",
+            modelo,
+            "/v1/images/generations",
+            projeto_id,
+            lambda: self.sdk.images.generate(
+                model=modelo,
+                prompt=prompt,
+                n=quantidade,
+                size=tamanho,
+            ),
+        )
+
+        dados: list[bytes] = []
+        items = resp.data if hasattr(resp, "data") else resp.get("data", []) if isinstance(resp, dict) else []
+        for item in items:
+            b64 = item.get("b64_json") if isinstance(item, dict) else getattr(item, "b64_json", None)
+            if b64:
+                import base64
+
+                dados.append(base64.b64decode(b64))
+                continue
+
+            url = item.get("url") if isinstance(item, dict) else getattr(item, "url", None)
+            if url:
+                import httpx
+
+                r = httpx.get(url, timeout=float(self.settings.omniroute_timeout))
+                r.raise_for_status()
+                dados.append(r.content)
+        if not dados:
+            raise OmniRouteErro("Resposta de geração de imagens sem dados.")
+        return dados

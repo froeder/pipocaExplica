@@ -11,6 +11,7 @@
   </div>
   <div class="header-actions">
     <a class="btn btn-secondary" href="/projetos/{{ projeto.id }}/producao">Produção (voz e vídeo)</a>
+    <a class="btn btn-secondary" href="/projetos/{{ projeto.id }}/resultado">Resultado e publicação</a>
     <span class="badge {% if projeto.status == 'concluido' %}badge-ok{% elif projeto.status == 'erro' %}badge-err{% else %}badge-info{% endif %}">
       <span class="dot"></span>{{ status_label(projeto.status) }}
     </span>

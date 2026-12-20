@@ -17,6 +17,7 @@ from pipoca.omniroute.health import OmniRouteStatus, check_omniroute_sync
 from pipoca.omniroute.scriptwriter import gerar_roteiro
 from pipoca.worker.cleanup import limpar_intermediarios_expirados
 from pipoca.worker.producao import executar_narracao, executar_render, executar_transcricao
+from pipoca.worker.publicacao import executar_capa, executar_publicacao
 
 logging.basicConfig(
     level=logging.INFO,
@@ -105,8 +106,11 @@ def process_one_job(
             executar_transcricao(db, settings, job, runtime_cfg, client_factory)
         elif tipo == "render":
             executar_render(db, settings, job, runtime_cfg)
+        elif tipo == "capa":
+            executar_capa(db, settings, job, runtime_cfg, client_factory)
+        elif tipo == "publicacao":
+            executar_publicacao(db, settings, job, runtime_cfg, client_factory)
         else:
-            # Demais etapas (capa/publicacao) serão plugadas na Etapa 5.
             raise NotImplementedError(f"Executor da etapa '{tipo}' ainda não implementado.")
     except OmniRouteIndisponivel as exc:
         logger.info("Job #%s (%s) adiado: %s", job_id, tipo, exc)

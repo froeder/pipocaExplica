@@ -70,7 +70,10 @@
 <div class="card">
   <div class="producao-topo">
     <h2>Vídeo final (com voz e legenda sincronizada)</h2>
-    <a class="btn btn-secondary" href="{{ video_url }}" download>Baixar MP4</a>
+    <div class="header-actions">
+      <a class="btn btn-primary" href="/projetos/{{ projeto.id }}/resultado">Abrir resultado e capas</a>
+      <a class="btn btn-secondary" href="{{ video_url }}" download>Baixar MP4</a>
+    </div>
   </div>
   <video class="video-preview" controls playsinline src="{{ video_url }}"></video>
 </div>

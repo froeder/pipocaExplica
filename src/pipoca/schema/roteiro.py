@@ -181,6 +181,7 @@ class Cena(BaseModel):
     titulo_topo: str = Field(..., min_length=1, max_length=80)
     subtitulo_topo: str = Field("", max_length=80)
     narracao: str = Field(..., min_length=1, max_length=600)
+    imagem_apoio: str | None = Field(default=None, max_length=500)
     duracao_segundos: float = Field(..., ge=1.0, le=30.0)
     cenario: CenarioTipo = "noite_magica"
     expressao: Expressao = "explicando"
