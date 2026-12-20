@@ -1,4 +1,4 @@
-# Plano de Desenvolvimento — Pipoca Explica
+﻿# Plano de Desenvolvimento — Pipoca Explica
 
 Documento de referência para continuidade entre sessões. Contém a arquitetura, as regras do projeto e o status de cada etapa.
 
@@ -59,7 +59,7 @@ Painel web + worker em background para gerar vídeos curtos verticais (**1080×1
 
 ---
 
-### [ ] Etapa 3 — Roteirista via OmniRoute & Fluxo de Aprovação
+### [x] Etapa 3 — Roteirista via OmniRoute & Fluxo de Aprovação
 
 - Cliente OmniRoute (`src/pipoca/omniroute/client.py`) com SDK `openai`, retry com backoff, timeout e log no SQLite visível no painel.
 - Roteirista (`src/pipoca/omniroute/scriptwriter.py`) com prompt de sistema contendo todas as regras de conteúdo, validação Pydantic e até 2 tentativas de correção automática enviando o erro ao modelo.
@@ -91,3 +91,4 @@ Painel web + worker em background para gerar vídeos curtos verticais (**1080×1
 - Mais primitivas (gráficos, efeitos, objetos ilustrados), mais fantasias e mais cenários/figurantes.
 - Trilha sonora procedural (pads + batida leve) ou de `assets/musicas/` por tom, efeitos sonoros (`whoosh`, `impacto`, `ding`, `pop`), ducking automático na fala e normalização `loudnorm` (~-14 LUFS).
 - Revisão final das zonas seguras e suíte completa de testes (incluindo render curto de 3 s conferindo duração, resolução e áudio).
+

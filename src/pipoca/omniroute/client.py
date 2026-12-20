@@ -1,0 +1,132 @@
+"""Cliente OmniRoute (API compatível com OpenAI) com retry, timeout e log no SQLite."""
+
+from __future__ import annotations
+
+import logging
+import time
+from typing import Any, Callable
+
+from pipoca.config import Settings
+from pipoca.db.database import Database
+
+logger = logging.getLogger("pipoca.omniroute")
+
+
+class OmniRouteIndisponivel(RuntimeError):
+    """OmniRoute offline/instável: o job deve aguardar e tentar de novo mais tarde."""
+
+
+class OmniRouteErro(RuntimeError):
+    """Erro definitivo devolvido pelo OmniRoute (ex.: modelo inexistente, requisição inválida)."""
+
+
+def _criar_sdk(settings: Settings):
+    try:
+        from openai import OpenAI
+    except ImportError as exc:  # pragma: no cover - depende do extra [ai]
+        raise OmniRouteErro("Pacote 'openai' não instalado (pip install '.[ai]').") from exc
+
+    return OpenAI(
+        base_url=settings.omniroute_base_url,
+        api_key=settings.omniroute_api_key or "sem-chave",
+        timeout=float(settings.omniroute_timeout),
+        max_retries=0,
+    )
+
+
+class OmniRouteClient:
+    def __init__(
+        self,
+        settings: Settings,
+        db: Database,
+        sdk: Any | None = None,
+        max_tentativas: int = 3,
+        backoff_base: float = 2.0,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.settings = settings
+        self.db = db
+        self._sdk = sdk
+        self.max_tentativas = max(1, max_tentativas)
+        self.backoff_base = backoff_base
+        self._sleep = sleep
+
+    @property
+    def sdk(self):
+        if self._sdk is None:
+            self._sdk = _criar_sdk(self.settings)
+        return self._sdk
+
+    def _executar(
+        self,
+        tarefa: str,
+        modelo: str,
+        endpoint: str,
+        projeto_id: int | None,
+        chamada: Callable[[], Any],
+    ) -> Any:
+        import openai
+
+        ultimo_erro = ""
+        for tentativa in range(1, self.max_tentativas + 1):
+            inicio = time.perf_counter()
+            try:
+                resultado = chamada()
+            except (openai.APIConnectionError, openai.APITimeoutError, openai.InternalServerError, openai.RateLimitError) as exc:
+                ultimo_erro = f"{type(exc).__name__}: {exc}"
+                self._log(tarefa, modelo, endpoint, False, inicio, ultimo_erro, projeto_id)
+                if tentativa < self.max_tentativas:
+                    self._sleep(self.backoff_base ** tentativa)
+                continue
+            except openai.APIStatusError as exc:
+                msg = f"HTTP {exc.status_code}: {exc}"
+                self._log(tarefa, modelo, endpoint, False, inicio, msg, projeto_id)
+                raise OmniRouteErro(msg) from exc
+            self._log(tarefa, modelo, endpoint, True, inicio, None, projeto_id)
+            return resultado
+        raise OmniRouteIndisponivel(ultimo_erro or "OmniRoute indisponível")
+
+    def _log(
+        self,
+        tarefa: str,
+        modelo: str,
+        endpoint: str,
+        sucesso: bool,
+        inicio: float,
+        erro: str | None,
+        projeto_id: int | None,
+    ) -> None:
+        try:
+            self.db.registrar_log_omniroute(
+                tarefa=tarefa,
+                modelo=modelo,
+                endpoint=endpoint,
+                sucesso=sucesso,
+                duracao_ms=int((time.perf_counter() - inicio) * 1000),
+                erro_mensagem=erro,
+                projeto_id=projeto_id,
+            )
+        except Exception:  # log nunca deve derrubar a chamada
+            logger.exception("Falha ao registrar log do OmniRoute")
+
+    def chat(
+        self,
+        mensagens: list[dict[str, str]],
+        modelo: str,
+        tarefa: str = "roteiro",
+        projeto_id: int | None = None,
+        temperatura: float = 0.8,
+    ) -> str:
+        resp = self._executar(
+            tarefa,
+            modelo,
+            "/v1/chat/completions",
+            projeto_id,
+            lambda: self.sdk.chat.completions.create(
+                model=modelo, messages=mensagens, temperature=temperatura
+            ),
+        )
+        try:
+            return resp.choices[0].message.content or ""
+        except (AttributeError, IndexError) as exc:
+            raise OmniRouteErro("Resposta do OmniRoute sem conteúdo.") from exc

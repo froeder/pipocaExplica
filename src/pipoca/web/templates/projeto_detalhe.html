@@ -14,14 +14,93 @@
   </span>
 </div>
 
+{% if erro %}<div class="card"><p class="badge badge-err">{{ erro }}</p></div>{% endif %}
+
 <div class="card">
-  <h2>Roteiro (Aprovação obrigatória antes de voz e render)</h2>
-  {% if versoes %}
-  <p class="muted">{{ versoes|length }} versão(ões) registrada(s).</p>
+  <h2>Roteiro (aprovação obrigatória antes de voz e render)</h2>
+  {% if projeto.status == 'gerando_roteiro' %}
+  <p class="muted">O roteirista está trabalhando (ou aguardando o OmniRoute). Atualize a página em instantes.</p>
+  {% endif %}
+  {% if not roteiro %}
+  <p class="muted">Nenhuma versão de roteiro gerada ainda.</p>
   {% else %}
-  <p class="muted">Nenhuma versão de roteiro gerada ainda. O roteirista automático via OmniRoute entra na Etapa 3.</p>
+  {% set editavel = versao_atual.versao == ultima_versao %}
+  <p class="muted">
+    Versão {{ versao_atual.versao }} de {{ ultima_versao }} · origem: {{ versao_atual.origem }}
+    {% if versao_atual.aprovado %} · <span class="badge badge-ok"><span class="dot"></span>Aprovada</span>{% endif %}
+    {% if versao_atual.comentario_revisao %}<br>Comentário de rejeição: “{{ versao_atual.comentario_revisao }}”{% endif %}
+  </p>
+  {% if not editavel %}<p class="muted">Você está vendo uma versão antiga (somente leitura). <a href="/projetos/{{ projeto.id }}">Ir para a mais recente</a></p>{% endif %}
+
+  <form method="post" action="/projetos/{{ projeto.id }}/roteiro/salvar">
+    <label>Título <input name="titulo" value="{{ roteiro.titulo }}" {{ '' if editavel else 'readonly' }}></label>
+    <label>Gancho <input name="gancho" value="{{ roteiro.gancho }}" {{ '' if editavel else 'readonly' }}></label>
+    <label>CTA <input name="cta" value="{{ roteiro.cta }}" {{ '' if editavel else 'readonly' }}></label>
+
+    {% for c in roteiro.cenas %}
+    {% set i = loop.index0 %}
+    <fieldset class="cena-card {% if c.incerto %}cena-incerta{% endif %}">
+      <legend>Cena {{ loop.index }} · {{ c.id }}{% if c.incerto %} <span class="badge badge-warn"><span class="dot"></span>Fato incerto</span>{% endif %}</legend>
+      <input type="hidden" name="cena_{{ i }}_presente" value="1">
+      <label>Título no topo <input name="cena_{{ i }}_titulo_topo" value="{{ c.titulo_topo }}" {{ '' if editavel else 'readonly' }}></label>
+      <label>Subtítulo <input name="cena_{{ i }}_subtitulo_topo" value="{{ c.subtitulo_topo }}" {{ '' if editavel else 'readonly' }}></label>
+      <label>Narração <textarea name="cena_{{ i }}_narracao" rows="3" {{ '' if editavel else 'readonly' }}>{{ c.narracao }}</textarea></label>
+      <div class="cena-linha">
+        <label>Duração (s) <input type="number" step="0.5" min="1" max="30" name="cena_{{ i }}_duracao_segundos" value="{{ c.duracao_segundos }}" {{ '' if editavel else 'readonly' }}></label>
+        <label>Cenário
+          <select name="cena_{{ i }}_cenario" {{ '' if editavel else 'disabled' }}>
+            {% for o in cenarios %}<option value="{{ o }}" {{ 'selected' if o == c.cenario }}>{{ o }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Expressão
+          <select name="cena_{{ i }}_expressao" {{ '' if editavel else 'disabled' }}>
+            {% for o in expressoes %}<option value="{{ o }}" {{ 'selected' if o == c.expressao }}>{{ o }}</option>{% endfor %}
+          </select>
+        </label>
+      </div>
+      <p class="muted">Objetos: {{ c.objetos|map(attribute='tipo')|join(', ') or '—' }} · Figurantes: {{ c.figurantes|map(attribute='nome')|join(', ') or '—' }} · Transição: {{ c.transicao_saida }}</p>
+      <label class="check"><input type="checkbox" name="cena_{{ i }}_incerto" {{ 'checked' if c.incerto }} {{ '' if editavel else 'disabled' }}> Fato incerto</label>
+      <label>Nota de incerteza <input name="cena_{{ i }}_nota_incerteza" value="{{ c.nota_incerteza or '' }}" {{ '' if editavel else 'readonly' }}></label>
+    </fieldset>
+    {% endfor %}
+
+    {% if editavel %}<button class="btn btn-secondary" type="submit">Salvar edições (nova versão)</button>{% endif %}
+  </form>
+
+  {% if editavel and projeto.status != 'gerando_roteiro' %}
+  <div class="acoes-roteiro">
+    <form method="post" action="/projetos/{{ projeto.id }}/roteiro/aprovar">
+      <input type="hidden" name="versao" value="{{ versao_atual.versao }}">
+      <button class="btn" type="submit" {{ 'disabled' if versao_atual.aprovado }}>Aprovar roteiro</button>
+    </form>
+    <form method="post" action="/projetos/{{ projeto.id }}/roteiro/rejeitar">
+      <input type="hidden" name="versao" value="{{ versao_atual.versao }}">
+      <input name="comentario" placeholder="O que mudar? (ex.: mais engraçado, menos cenas)">
+      <button class="btn btn-secondary" type="submit">Rejeitar e refazer</button>
+    </form>
+    <form method="post" action="/projetos/{{ projeto.id }}/roteiro/regenerar">
+      <button class="btn btn-secondary" type="submit">Gerar de novo</button>
+    </form>
+  </div>
+  {% endif %}
   {% endif %}
 </div>
+
+{% if versoes|length > 1 %}
+<div class="card">
+  <h2>Histórico de versões</h2>
+  <ul class="versoes">
+    {% for v in versoes %}
+    <li>
+      <a href="/projetos/{{ projeto.id }}?versao={{ v.versao }}">v{{ v.versao }}</a>
+      · {{ v.origem }} · {{ v.created_at[:16]|replace('T', ' ') }}
+      {% if v.aprovado %}<span class="badge badge-ok"><span class="dot"></span>aprovada</span>{% endif %}
+      {% if v.comentario_revisao %}· <span class="muted">“{{ v.comentario_revisao }}”</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
 
 <div class="card">
   <h2>Fila de etapas (Jobs)</h2>

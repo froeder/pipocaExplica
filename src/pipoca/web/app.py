@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
+
+from pydantic import ValidationError
 
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -16,6 +19,8 @@ from pipoca import __version__
 from pipoca.config import Settings, get_settings
 from pipoca.db.database import Database, calcular_uso_disco_bytes, formatar_tamanho
 from pipoca.omniroute.health import OmniRouteStatus, check_omniroute_sync
+from pipoca.schema import roteiro as sch
+from pipoca.schema.roteiro import Roteiro
 from pipoca.web.auth import (
     COOKIE_NAME,
     SESSION_TTL_SECONDS,
@@ -54,9 +59,32 @@ FANTASIAS_SUGERIDAS = [
 
 TONS_DISPONIVEIS = [
     ("curioso", "Curioso"),
-    ("engracado", "Engraçado"),
-    ("dramatico", "Dramático"),
+    ("divertido", "Divertido"),
+    ("epico", "Épico"),
+    ("misterioso", "Misterioso"),
+    ("educativo", "Educativo"),
 ]
+
+
+def aplicar_edicoes(roteiro: dict[str, Any], form: dict[str, Any]) -> dict[str, Any]:
+    """Aplica os campos do formulário (cartões editáveis) sobre o JSON da versão atual."""
+    novo = json.loads(json.dumps(roteiro))
+    for campo in ("titulo", "gancho", "cta"):
+        if campo in form:
+            novo[campo] = str(form[campo]).strip()
+    for i, cena in enumerate(novo.get("cenas", [])):
+        for campo in ("titulo_topo", "subtitulo_topo", "narracao", "cenario", "expressao"):
+            chave = f"cena_{i}_{campo}"
+            if chave in form:
+                cena[campo] = str(form[chave]).strip()
+        chave = f"cena_{i}_duracao_segundos"
+        if chave in form:
+            cena["duracao_segundos"] = float(str(form[chave]).replace(",", "."))
+        if f"cena_{i}_presente" in form:
+            cena["incerto"] = f"cena_{i}_incerto" in form
+            nota = str(form.get(f"cena_{i}_nota_incerteza", "")).strip()
+            cena["nota_incerteza"] = nota or None
+    return novo
 
 
 def _worker_status_summary(db: Database) -> dict[str, Any]:
@@ -225,17 +253,75 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         return RedirectResponse(url=f"/projetos/{projeto['id']}", status_code=303)
 
-    @app.get("/projetos/{projeto_id}", response_class=HTMLResponse)
-    async def projeto_detalhe(request: Request, projeto_id: int) -> HTMLResponse:
+    def _render_projeto(
+        request: Request,
+        projeto_id: int,
+        versao: int | None = None,
+        erro: str | None = None,
+        status_code: int = 200,
+    ) -> HTMLResponse:
         projeto = db.obter_projeto(projeto_id)
-        if not projeto:
-            ctx = _base_context(request, active_nav="projetos")
-            return templates.TemplateResponse(request, "404.html", ctx, status_code=404)
         ctx = _base_context(request, active_nav="projetos")
-        ctx["projeto"] = projeto
-        ctx["versoes"] = db.listar_versoes_roteiro(projeto_id)
-        ctx["jobs"] = db.listar_jobs_projeto(projeto_id)
-        return templates.TemplateResponse(request, "projeto_detalhe.html", ctx)
+        if not projeto:
+            return templates.TemplateResponse(request, "404.html", ctx, status_code=404)
+        versoes = db.listar_versoes_roteiro(projeto_id)
+        atual = db.obter_versao_roteiro(projeto_id, versao) if versoes else None
+        roteiro = None
+        if atual:
+            try:
+                roteiro = json.loads(atual["conteudo_json"])
+            except ValueError:
+                roteiro = None
+        ctx.update(
+            projeto=projeto,
+            versoes=versoes,
+            versao_atual=atual,
+            roteiro=roteiro,
+            jobs=db.listar_jobs_projeto(projeto_id),
+            erro=erro,
+            cenarios=list(get_args(sch.CenarioTipo)),
+            expressoes=list(get_args(sch.Expressao)),
+            ultima_versao=versoes[0]["versao"] if versoes else None,
+        )
+        return templates.TemplateResponse(request, "projeto_detalhe.html", ctx, status_code=status_code)
+
+    @app.get("/projetos/{projeto_id}", response_class=HTMLResponse)
+    async def projeto_detalhe(request: Request, projeto_id: int, versao: int | None = None) -> HTMLResponse:
+        return _render_projeto(request, projeto_id, versao)
+
+    @app.post("/projetos/{projeto_id}/roteiro/salvar", response_class=HTMLResponse)
+    async def roteiro_salvar(request: Request, projeto_id: int):
+        base = db.obter_versao_roteiro(projeto_id)
+        if not base:
+            return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
+        form = await request.form()
+        try:
+            conteudo = aplicar_edicoes(json.loads(base["conteudo_json"]), dict(form))
+            Roteiro.model_validate(conteudo)
+        except (ValidationError, ValueError) as exc:
+            return _render_projeto(
+                request, projeto_id, erro=f"Edição inválida: {str(exc)[:400]}", status_code=400
+            )
+        db.salvar_versao_roteiro(projeto_id, conteudo, origem="manual")
+        return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
+
+    @app.post("/projetos/{projeto_id}/roteiro/aprovar")
+    async def roteiro_aprovar(projeto_id: int, versao: int = Form(...)) -> RedirectResponse:
+        db.aprovar_versao_roteiro(projeto_id, versao)
+        return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
+
+    @app.post("/projetos/{projeto_id}/roteiro/rejeitar")
+    async def roteiro_rejeitar(
+        projeto_id: int, versao: int = Form(...), comentario: str = Form("")
+    ) -> RedirectResponse:
+        db.registrar_rejeicao(projeto_id, versao, comentario.strip() or "Refaça o roteiro com outra abordagem.")
+        return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
+
+    @app.post("/projetos/{projeto_id}/roteiro/regenerar")
+    async def roteiro_regenerar(projeto_id: int) -> RedirectResponse:
+        if db.obter_projeto(projeto_id):
+            db.solicitar_novo_roteiro(projeto_id)
+        return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
 
     @app.post("/jobs/{job_id}/retry")
     async def retry_job(request: Request, job_id: int) -> RedirectResponse:

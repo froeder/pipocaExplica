@@ -240,6 +240,101 @@ class Database:
             ).fetchall()
             return [dict(r) for r in rows]
 
+    def salvar_versao_roteiro(
+        self,
+        projeto_id: int,
+        conteudo: dict[str, Any],
+        origem: str = "llm",
+        comentario_revisao: str | None = None,
+        novo_status: str | None = "aguardando_aprovacao",
+    ) -> dict[str, Any]:
+        now = utc_now_iso()
+        with self.session(write=True) as conn:
+            atual = conn.execute(
+                "SELECT COALESCE(MAX(versao), 0) AS v FROM roteiro_versoes WHERE projeto_id = ?",
+                (projeto_id,),
+            ).fetchone()["v"]
+            cur = conn.execute(
+                """
+                INSERT INTO roteiro_versoes
+                    (projeto_id, versao, conteudo_json, comentario_revisao, aprovado, origem, created_at)
+                VALUES (?, ?, ?, ?, 0, ?, ?)
+                """,
+                (
+                    projeto_id,
+                    int(atual) + 1,
+                    json.dumps(conteudo, ensure_ascii=False),
+                    comentario_revisao,
+                    origem,
+                    now,
+                ),
+            )
+            if novo_status:
+                conn.execute(
+                    "UPDATE projetos SET status = ?, updated_at = ? WHERE id = ?",
+                    (novo_status, now, projeto_id),
+                )
+            row = conn.execute("SELECT * FROM roteiro_versoes WHERE id = ?", (int(cur.lastrowid),)).fetchone()
+            return dict(row)
+
+    def obter_versao_roteiro(self, projeto_id: int, versao: int | None = None) -> dict[str, Any] | None:
+        """Retorna a versão pedida ou, se omitida, a mais recente."""
+        with self.session() as conn:
+            if versao is None:
+                row = conn.execute(
+                    "SELECT * FROM roteiro_versoes WHERE projeto_id = ? ORDER BY versao DESC LIMIT 1",
+                    (projeto_id,),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT * FROM roteiro_versoes WHERE projeto_id = ? AND versao = ?",
+                    (projeto_id, versao),
+                ).fetchone()
+            return dict(row) if row else None
+
+    def aprovar_versao_roteiro(self, projeto_id: int, versao: int) -> bool:
+        with self.session(write=True) as conn:
+            existe = conn.execute(
+                "SELECT 1 FROM roteiro_versoes WHERE projeto_id = ? AND versao = ?",
+                (projeto_id, versao),
+            ).fetchone()
+            if not existe:
+                return False
+            conn.execute("UPDATE roteiro_versoes SET aprovado = 0 WHERE projeto_id = ?", (projeto_id,))
+            conn.execute(
+                "UPDATE roteiro_versoes SET aprovado = 1 WHERE projeto_id = ? AND versao = ?",
+                (projeto_id, versao),
+            )
+            conn.execute(
+                "UPDATE projetos SET status = 'aprovado', updated_at = ? WHERE id = ?",
+                (utc_now_iso(), projeto_id),
+            )
+            return True
+
+    def registrar_rejeicao(self, projeto_id: int, versao: int, comentario: str) -> None:
+        """Guarda o comentário na versão rejeitada e enfileira nova geração com esse feedback."""
+        now = utc_now_iso()
+        with self.session(write=True) as conn:
+            conn.execute(
+                "UPDATE roteiro_versoes SET comentario_revisao = ?, aprovado = 0 WHERE projeto_id = ? AND versao = ?",
+                (comentario, projeto_id, versao),
+            )
+        self.solicitar_novo_roteiro(projeto_id, comentario=comentario, base_versao=versao)
+
+    def solicitar_novo_roteiro(
+        self,
+        projeto_id: int,
+        comentario: str | None = None,
+        base_versao: int | None = None,
+    ) -> dict[str, Any]:
+        job = self.enfileirar_job(
+            projeto_id,
+            "roteiro",
+            payload={"comentario": comentario, "base_versao": base_versao},
+        )
+        self.atualizar_status_projeto(projeto_id, "gerando_roteiro")
+        return job
+
     # --- Fila de Jobs ---
 
     def enfileirar_job(
@@ -397,6 +492,15 @@ class Database:
                 """,
                 (job_id,),
             )
+            if cur.rowcount > 0:
+                conn.execute(
+                    """
+                    UPDATE projetos SET status = 'gerando_roteiro', updated_at = ?
+                    WHERE status = 'erro'
+                      AND id = (SELECT projeto_id FROM jobs WHERE id = ? AND tipo = 'roteiro')
+                    """,
+                    (utc_now_iso(), job_id),
+                )
             return cur.rowcount > 0
 
     # --- Logs do OmniRoute ---

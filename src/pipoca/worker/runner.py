@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import signal
 import sys
@@ -11,7 +12,9 @@ from typing import Callable
 
 from pipoca.config import Settings, get_settings
 from pipoca.db.database import AI_JOB_TYPES, HEAVY_RENDER_JOB_TYPES, Database, utc_now_iso
+from pipoca.omniroute.client import OmniRouteClient, OmniRouteIndisponivel
 from pipoca.omniroute.health import OmniRouteStatus, check_omniroute_sync
+from pipoca.omniroute.scriptwriter import gerar_roteiro
 from pipoca.worker.cleanup import limpar_intermediarios_expirados
 
 logging.basicConfig(
@@ -53,6 +56,7 @@ def process_one_job(
     settings: Settings,
     omniroute_checker: Callable[[Settings], OmniRouteStatus] = check_omniroute_sync,
     now_provider: Callable[[], datetime] = datetime.now,
+    client_factory: Callable[[Settings, Database], OmniRouteClient] = OmniRouteClient,
 ) -> str | None:
     """Pega e processa um único job da fila. Retorna o status final ou None se a fila estiver vazia."""
     job = db.pegar_proximo_job()
@@ -92,15 +96,62 @@ def process_one_job(
 
     start = time.perf_counter()
     try:
-        # Handlers específicos de cada etapa serão plugados nas Etapas 2–5.
-        raise NotImplementedError(
-            f"Executor da etapa '{tipo}' ainda não implementado nesta versão (Etapa 1)."
-        )
+        if tipo == "roteiro":
+            executar_roteiro(db, settings, job, runtime_cfg, client_factory)
+        else:
+            # Demais etapas serão plugadas nas Etapas 4–5.
+            raise NotImplementedError(f"Executor da etapa '{tipo}' ainda não implementado.")
+    except OmniRouteIndisponivel as exc:
+        logger.info("Job #%s (%s) adiado: %s", job_id, tipo, exc)
+        db.marcar_job_aguardando_omniroute(job_id, retry_seconds=settings.omniroute_retry_interval)
+        return "aguardando_omniroute"
     except Exception as exc:
         duracao_ms = int((time.perf_counter() - start) * 1000)
         logger.warning("Job #%s (%s, projeto #%s) falhou: %s", job_id, tipo, projeto_id, exc)
         db.falhar_job(job_id, str(exc), duracao_ms=duracao_ms)
+        if tipo == "roteiro":
+            db.atualizar_status_projeto(projeto_id, "erro")
         return "erro"
+
+    db.concluir_job(job_id, int((time.perf_counter() - start) * 1000))
+    return "concluido"
+
+
+def executar_roteiro(
+    db: Database,
+    settings: Settings,
+    job: dict,
+    runtime_cfg: dict[str, str],
+    client_factory: Callable[[Settings, Database], OmniRouteClient] = OmniRouteClient,
+) -> None:
+    projeto_id = int(job["projeto_id"])
+    projeto = db.obter_projeto(projeto_id)
+    if not projeto:
+        raise RuntimeError(f"Projeto #{projeto_id} não encontrado.")
+    payload = json.loads(job.get("payload_json") or "{}")
+    comentario = payload.get("comentario")
+    roteiro_anterior = None
+    if comentario:
+        base = db.obter_versao_roteiro(projeto_id, payload.get("base_versao"))
+        roteiro_anterior = base["conteudo_json"] if base else None
+
+    roteiro = gerar_roteiro(
+        client_factory(settings, db),
+        modelo=runtime_cfg.get("modelo_roteiro") or settings.modelo_roteiro,
+        tema=projeto["tema"],
+        tom=projeto["tom"],
+        duracao_alvo=int(projeto["duracao_alvo"]),
+        fantasia=projeto["fantasia"],
+        comentario=comentario,
+        roteiro_anterior=roteiro_anterior,
+        projeto_id=projeto_id,
+    )
+    db.salvar_versao_roteiro(
+        projeto_id,
+        roteiro.model_dump(mode="json"),
+        origem="llm",
+        comentario_revisao=None,
+    )
 
 
 def run_worker() -> None:

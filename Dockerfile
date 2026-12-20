@@ -14,7 +14,7 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 
 RUN pip install --upgrade pip && \
-    pip install ".[render]"
+    pip install ".[ai,render]"
 
 # Stage 2: imagem final enxuta (sem compiladores, sem Chromium)
 FROM python:3.12-slim AS runtime
