@@ -265,6 +265,41 @@ a:hover {
   text-decoration: none;
 }
 
+.fundo-cena-box {
+  display: flex;
+  gap: 0.75rem;
+  margin: 0.7rem 0;
+  padding: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(11, 13, 18, 0.45);
+  align-items: flex-start;
+}
+
+.fundo-thumb-box {
+  width: 72px;
+  height: 128px;
+  flex: 0 0 72px;
+  border-radius: 8px;
+  background: #141926;
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.fundo-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fundo-cena-body {
+  flex: 1;
+  min-width: 0;
+}
+
 .svg-objetos-header {
   display: flex;
   justify-content: space-between;

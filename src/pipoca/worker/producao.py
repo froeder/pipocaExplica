@@ -31,6 +31,15 @@ def _imagens_apoio_existentes(data_dir: Path, projeto_id: int, roteiro: Roteiro)
             out[cena.id] = str(p)
     return out
 
+
+def _absolutizar_fundos(data_dir: Path, roteiro: Roteiro) -> None:
+    """Converte fundo_img relativo ao DATA_DIR em caminho absoluto para o render."""
+    from pipoca.omniroute.fundos import resolver_caminho_fundo
+
+    for cena in roteiro.cenas:
+        abs_path = resolver_caminho_fundo(data_dir, cena.fundo_img)
+        cena.fundo_img = str(abs_path) if abs_path is not None else None
+
 logger = logging.getLogger("pipoca.producao")
 
 FOLGA_AUDIO_S = 0.30
@@ -251,6 +260,7 @@ def executar_render(
     projeto_id = int(job["projeto_id"])
     _, conteudo = _obter_roteiro_para_producao(db, projeto_id)
     roteiro = Roteiro.model_validate(conteudo)
+    _absolutizar_fundos(settings.data_dir, roteiro)
     payload = json.loads(job.get("payload_json") or "{}")
     modo = str(payload.get("modo") or "completo")
 

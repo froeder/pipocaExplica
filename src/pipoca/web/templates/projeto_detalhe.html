@@ -84,6 +84,24 @@
       <label>Direção de animação (só cenário, objetos e movimento — o Diretor detalha a partir daqui)
         <textarea name="cena_{{ i }}_prompt_animacao" rows="5" placeholder="Ex.: biblioteca à noite, velas acesas, livros flutuando; a varinha aparece quando ela fala 'feitiço'..." {{ '' if editavel else 'readonly' }}>{{ c.prompt_animacao or '' }}</textarea>
       </label>
+      <div class="fundo-cena-box">
+        <div class="fundo-thumb-box">
+          {% if c.fundo_img %}
+          <img class="fundo-thumb" src="/projetos/{{ projeto.id }}/cenas/{{ i }}/fundo?versao={{ versao_atual.versao }}" alt="Fundo {{ c.ambiente_id or c.id }}">
+          {% else %}
+          <span class="muted svg-placeholder">sem fundo</span>
+          {% endif %}
+        </div>
+        <div class="fundo-cena-body">
+          <label>Prompt do fundo (só o ambiente — sem Pipoca nem objetos)
+            <textarea name="cena_{{ i }}_prompt_fundo" rows="4" placeholder="Ex.: quarto escuro à noite, janela azulada, luz quente de abajur no canto, formas grandes e vazias no centro..." {{ '' if editavel else 'readonly' }}>{{ c.prompt_fundo or '' }}</textarea>
+          </label>
+          <p class="muted">ambiente: {{ c.ambiente_id or '—' }}{% if c.fundo_img %} · PNG pronto{% endif %}</p>
+          {% if editavel %}
+          <button class="btn btn-secondary btn-sm" type="submit" form="form-fundo-cena-{{ i }}">🖼️ Refazer fundo</button>
+          {% endif %}
+        </div>
+      </div>
       <p class="muted">
         {% if c.direcao_ok %}🎬 Dirigida: {{ (c.elementos_cenario or [])|length }} elemento(s) de cenário, {{ (c.objetos or [])|length }} objeto(s).{% else %}🎬 Ainda não passou pelo Diretor de animação.{% endif %}
       </p>
@@ -148,6 +166,9 @@
   {% if editavel %}
   {% for c in roteiro.cenas %}
   <form id="form-svg-cena-{{ loop.index0 }}" method="post" action="/projetos/{{ projeto.id }}/cenas/{{ loop.index0 }}/ilustracoes/gerar" style="display:none;">
+    <input type="hidden" name="versao" value="{{ versao_atual.versao }}">
+  </form>
+  <form id="form-fundo-cena-{{ loop.index0 }}" method="post" action="/projetos/{{ projeto.id }}/cenas/{{ loop.index0 }}/fundo/gerar" style="display:none;">
     <input type="hidden" name="versao" value="{{ versao_atual.versao }}">
   </form>
   {% endfor %}

@@ -609,11 +609,24 @@ def desenhar_cenario(
     ctx.paint()
 
     # 5. Partículas ambiente animadas
+    desenhar_particulas_cenario(ctx, tipo, t, w=w, h=h)
+
+
+def desenhar_particulas_cenario(
+    ctx: cairo.Context,
+    tipo: CenarioTipo,
+    t: float,
+    w: int = WIDTH,
+    h: int = HEIGHT,
+    alpha_escala: float = 1.0,
+) -> None:
+    """Desenha só as partículas do cenário base (usado sobre fundos gerados por imagem)."""
+    cache = _get_cache(tipo, w, h)
     ctx.save()
     for p in cache.particulas:
         px = (p.x + p.vx * t + math.sin(t * 1.4 + p.phase) * 18.0) % w
         py = (p.y + p.vy * t) % (h * 0.86)
-        alpha = 0.25 + 0.65 * (0.5 + 0.5 * math.sin(t * 3.0 + p.phase))
+        alpha = (0.25 + 0.65 * (0.5 + 0.5 * math.sin(t * 3.0 + p.phase))) * alpha_escala
         ctx.set_source_rgba(p.color[0], p.color[1], p.color[2], alpha * 0.30)
         ctx.arc(px, py, p.r * 2.4, 0, math.tau)
         ctx.fill()

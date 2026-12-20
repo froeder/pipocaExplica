@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+import unicodedata
 from typing import Any, get_args
 
 from pydantic import ValidationError
@@ -58,12 +60,16 @@ O QUE ENTREGAR:
 5. "acoes_pipoca": 2 a 4 ações [{{"tipo": um de [{_lista(sch.AcaoPipocaTipo)}], "inicio": s, "duracao": s, "objeto": null ou tipo do catálogo, "expressao": null ou um de [{_lista(sch.Expressao)}]}}], apontando para os objetos quando eles aparecem.
 6. "planos": 1 a 3 planos de câmera [{{"tipo": um de [{_lista(sch.PlanoTipo)}], "inicio": s, "duracao": s, "alvo_x": 0-1, "alvo_y": 0-1}}].
 7. "expressao": expressão base da Pipoca, um de [{_lista(sch.Expressao)}].
+8. "ambiente_id": slug curto em minúsculas com underscore (ex.: "quarto_noite", "servidor_casa", "laboratorio"). Cenas consecutivas no MESMO lugar devem repetir exatamente o mesmo ambiente_id, para reaproveitar a imagem de fundo. Se o usuário informar o "ambiente_anterior" e a cena continuar no mesmo lugar, reuse o id dele.
+9. "prompt_fundo": descrição SÓ do ambiente (40 a 80 palavras, PT-BR): lugar, hora do dia, luz, cores, formas grandes ao fundo. NÃO mencione a Pipoca, personagens, pessoas, objetos da explicação nem texto. Se reutilizar o ambiente_id anterior, repita o prompt_fundo anterior.
 
 REGRAS: sem texto dentro dos desenhos, sem marcas, logos, personagens protegidos ou pessoas reais, sem violência gráfica. Todos os tempos dentro da duração da cena.
-Responda APENAS com um objeto JSON válido (sem markdown) com as chaves: prompt_animacao, cenario, elementos_cenario, objetos, acoes_pipoca, planos, expressao."""
+Responda APENAS com um objeto JSON válido (sem markdown) com as chaves: prompt_animacao, cenario, elementos_cenario, objetos, acoes_pipoca, planos, expressao, ambiente_id, prompt_fundo."""
 
 
-def montar_prompt_usuario(tema: str, tom: str, cena: dict[str, Any]) -> str:
+def montar_prompt_usuario(
+    tema: str, tom: str, cena: dict[str, Any], ambiente_anterior: dict[str, str] | None = None
+) -> str:
     resumo = {
         "id": cena.get("id"),
         "titulo_topo": cena.get("titulo_topo"),
@@ -79,6 +85,8 @@ def montar_prompt_usuario(tema: str, tom: str, cena: dict[str, Any]) -> str:
             for o in (cena.get("objetos") or [])
         ],
     }
+    if ambiente_anterior:
+        resumo["ambiente_anterior"] = ambiente_anterior
     return (
         f"Tema do vídeo: {tema}\nTom: {tom}\n\n"
         f"Cena:\n{json.dumps(resumo, ensure_ascii=False, indent=2)}\n\n"
@@ -158,6 +166,11 @@ def _ajustar_elementos(elementos: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return saida
 
 
+def _slug(valor: Any) -> str:
+    s = unicodedata.normalize("NFKD", str(valor or "")).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")[:60]
+
+
 def aplicar_direcao(cena: dict[str, Any], direcao: dict[str, Any]) -> dict[str, Any]:
     """Mescla a direção na cena, normaliza o layout e devolve a cena validada (dict)."""
     nova = json.loads(json.dumps(cena))
@@ -182,6 +195,14 @@ def aplicar_direcao(cena: dict[str, Any], direcao: dict[str, Any]) -> dict[str, 
         nova["acoes_pipoca"] = direcao["acoes_pipoca"]
     if direcao.get("planos"):
         nova["planos"] = direcao["planos"]
+
+    amb = _slug(direcao.get("ambiente_id"))
+    pf = str(direcao.get("prompt_fundo") or "").strip()[:800]
+    if amb and pf:
+        if amb != nova.get("ambiente_id") or pf != (nova.get("prompt_fundo") or ""):
+            nova["fundo_img"] = None  # ambiente mudou: a imagem antiga não vale mais
+        nova["ambiente_id"] = amb
+        nova["prompt_fundo"] = pf
 
     nova["direcao_ok"] = True
     return Cena.model_validate(nova).model_dump(mode="json")
@@ -208,6 +229,7 @@ def dirigir_cena(
     tom: str,
     cena: dict[str, Any],
     projeto_id: int | None = None,
+    ambiente_anterior: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Chama o OmniRoute com o prompt dedicado da cena. Devolve a cena enriquecida (dict).
 
@@ -217,7 +239,7 @@ def dirigir_cena(
     """
     mensagens: list[dict[str, str]] = [
         {"role": "system", "content": montar_prompt_sistema()},
-        {"role": "user", "content": montar_prompt_usuario(tema, tom, cena)},
+        {"role": "user", "content": montar_prompt_usuario(tema, tom, cena, ambiente_anterior)},
     ]
     melhor: dict[str, Any] | None = None
     ultimo_erro = ""

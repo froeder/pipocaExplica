@@ -243,6 +243,10 @@ class Cena(BaseModel):
     prompt_visual: str | None = Field(default=None, max_length=1500)
     # Prompt dedicado só aos detalhes de cenário, objetos e animação (usado pelo Diretor de animação).
     prompt_animacao: str | None = Field(default=None, max_length=2500)
+    # Fundo gerado por imagem (Etapa 8): descrição só do ambiente, slug para reaproveitamento e PNG relativo.
+    prompt_fundo: str | None = Field(default=None, max_length=800)
+    ambiente_id: str | None = Field(default=None, max_length=80)
+    fundo_img: str | None = Field(default=None, max_length=500)
     duracao_segundos: float = Field(..., ge=1.0, le=30.0)
     cenario: CenarioTipo = "noite_magica"
     expressao: Expressao = "explicando"
@@ -260,6 +264,14 @@ class Cena(BaseModel):
     incerto: bool = False
     nota_incerteza: str | None = Field(default=None, max_length=200)
     palavras_tempo: list[PalavraTempo] = Field(default_factory=list)
+
+    @field_validator("prompt_fundo", "ambiente_id", "fundo_img")
+    @classmethod
+    def _normalizar_campos_fundo(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        s = v.strip()
+        return s or None
 
     @model_validator(mode="after")
     def _garantir_plano_padrao(self) -> "Cena":

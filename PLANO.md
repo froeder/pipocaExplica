@@ -105,3 +105,15 @@ Painel web + worker em background para gerar vídeos curtos verticais (**1080×1
 - Render (`src/pipoca/render/elementos.py`): elementos rasterizados uma vez (cache) e colados com parallax por camada; camada de fundo escurecida automaticamente; objetos surgem na palavra da narração (`palavra_gatilho` + `palavras_tempo`). Custo por quadro igual ao anterior.
 - O job `ilustracoes` agora roda Diretor → SVGs dos objetos → SVGs do cenário, salvando cena a cena. Editar `prompt_visual` ou `prompt_animacao` no painel faz a cena ser dirigida de novo.
 - Cada cena continua sendo renderizada como um vídeo próprio e juntada com `concat -c copy` no final.
+
+---
+
+### [x] Etapa 8 — Fundos gerados por imagem
+
+- Schema da `Cena` ganha `prompt_fundo`, `ambiente_id` e `fundo_img` (caminho relativo do PNG).
+- O Diretor de animação também pede `ambiente_id` (slug reutilizável entre cenas no mesmo lugar) e `prompt_fundo` (só o ambiente, 40–80 palavras, PT-BR).
+- Novo módulo `src/pipoca/omniroute/fundos.py`: monta o prompt final flat/vetorial 9:16, gera via `/v1/images/generations` (ex.: `http://seu-servidor:PORTA/v1`), ajusta para 1080×1920, aplica saturação/brilho/desfoque/vinheta/faixa da legenda, cacheia em `DATA_DIR/cache_fundos/` por hash(prompt+modelo) e reusa um PNG por `ambiente_id` no projeto.
+- Modelo configurável: `MODELO_IMAGEM_FUNDO` no `.env` e em Configurações; se vazio, usa o mesmo modelo das capas.
+- Job `ilustracoes`: depois do Diretor/SVGs, gera o fundo (ou só o fundo com `so_fundo`); OmniRoute offline → `aguardando_omniroute`; falha de geração → aviso em `avisos_visuais` sem travar o job.
+- Render: com `fundo_img`, desenha a imagem (Ken Burns leve) no lugar do cenário procedural, mantém partículas suaves, pula `elementos_cenario` da camada `fundo`; sem imagem, fallback procedural.
+- Painel: miniatura do fundo, `prompt_fundo` editável (invalida o PNG) e botão **Refazer fundo** por cena.

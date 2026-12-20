@@ -102,6 +102,7 @@ CONFIG_KEYS = (
     "voz_pipoca",
     "modelo_transcricao",
     "modelo_imagem",
+    "modelo_imagem_fundo",
     "trilha_padrao",
     "render_janela_inicio",
     "render_janela_fim",
@@ -506,8 +507,9 @@ class Database:
         versao: int | None = None,
         cena_idx: int | None = None,
         forcar: bool = False,
+        so_fundo: bool = False,
     ) -> dict[str, Any]:
-        payload: dict[str, Any] = {"forcar": bool(forcar)}
+        payload: dict[str, Any] = {"forcar": bool(forcar), "so_fundo": bool(so_fundo)}
         if versao is not None:
             payload["versao"] = int(versao)
         if cena_idx is not None:
@@ -749,6 +751,7 @@ class Database:
             "voz_pipoca": settings.voz_pipoca,
             "modelo_transcricao": settings.modelo_transcricao,
             "modelo_imagem": settings.modelo_imagem,
+            "modelo_imagem_fundo": settings.modelo_imagem_fundo,
             "trilha_padrao": settings.trilha_padrao,
             "render_janela_inicio": settings.render_janela_inicio,
             "render_janela_fim": settings.render_janela_fim,

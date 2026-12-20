@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from pipoca.render.cairo_compat import CAIRO_BACKEND, cairo, hex_to_rgb, rounded_rect, surface_bytes
-from pipoca.render.cenarios import desenhar_cenario, desenhar_vinheta
+from pipoca.render.cenarios import desenhar_cenario, desenhar_particulas_cenario, desenhar_vinheta
 from pipoca.render.elementos import desenhar_elementos, resolver_gatilhos
 from pipoca.render.easing import clamp, ease_in_out_cubic, lerp
 from pipoca.render.pipoca_rig import calcular_pose_pipoca, desenhar_pipoca
@@ -195,6 +195,7 @@ def _abertura_boca_no_instante(
 
 
 _IMAGEM_APOIO_CACHE: dict[str, cairo.ImageSurface] = {}
+_FUNDO_IMG_CACHE: dict[str, cairo.ImageSurface] = {}
 
 
 def _carregar_imagem_apoio(path: Path | str | None) -> cairo.ImageSurface | None:
@@ -212,6 +213,56 @@ def _carregar_imagem_apoio(path: Path | str | None) -> cairo.ImageSurface | None
         return surf
     except Exception:
         return None
+
+
+def _carregar_fundo_img(path: Path | str | None) -> cairo.ImageSurface | None:
+    """Carrega o PNG de fundo uma vez por caminho (cache de processo)."""
+    if not path:
+        return None
+    chave = str(path)
+    if chave in _FUNDO_IMG_CACHE:
+        return _FUNDO_IMG_CACHE[chave]
+    p = Path(chave)
+    if not p.is_file():
+        return None
+    try:
+        surf = cairo.ImageSurface.create_from_png(str(p))
+        _FUNDO_IMG_CACHE[chave] = surf
+        return surf
+    except Exception:
+        return None
+
+
+def _desenhar_fundo_img(
+    ctx: cairo.Context,
+    surf: cairo.ImageSurface,
+    t: float,
+    dur: float,
+    cam_pan_x: float,
+) -> None:
+    """Desenha o fundo gerado com Ken Burns leve (zoom 1.00→1.06 + pan suave)."""
+    iw = max(1, surf.get_width())
+    ih = max(1, surf.get_height())
+    progresso = clamp(t / max(0.001, dur), 0.0, 1.0)
+    zoom = 1.0 + 0.06 * progresso
+    # Pan acompanha a câmera, bem sutil, para não competir com a Pipoca
+    pan = cam_pan_x * 0.12
+
+    dw = WIDTH * zoom
+    dh = HEIGHT * zoom
+    x0 = (WIDTH - dw) * 0.5 - pan
+    y0 = (HEIGHT - dh) * 0.5
+
+    ctx.save()
+    ctx.translate(x0, y0)
+    sx = dw / iw
+    sy = dh / ih
+    ctx.scale(sx, sy)
+    pat = cairo.SurfacePattern(surf)
+    pat.set_filter(cairo.FILTER_BILINEAR)
+    ctx.set_source(pat)
+    ctx.paint()
+    ctx.restore()
 
 
 def _desenhar_imagem_apoio(ctx: cairo.Context, surf: cairo.ImageSurface, t: float) -> None:
@@ -283,8 +334,15 @@ def desenhar_quadro_cena(
     ctx.scale(zoom, zoom)
     ctx.translate(-cam_cx, -cam_cy)
 
-    desenhar_cenario(ctx, cena.cenario, t, cam_pan_x=pan_x, w=WIDTH, h=HEIGHT)
-    desenhar_elementos(ctx, cena, t, "fundo", cam_pan_x=pan_x)
+    surf_fundo = _carregar_fundo_img(cena.fundo_img)
+    if surf_fundo is not None:
+        # Fundo gerado por imagem no lugar do cenário procedural; partículas leves por cima.
+        _desenhar_fundo_img(ctx, surf_fundo, t, dur, pan_x)
+        desenhar_particulas_cenario(ctx, cena.cenario, t, w=WIDTH, h=HEIGHT, alpha_escala=0.45)
+        # A imagem já cobre a camada "fundo"; mantém só meio/frente.
+    else:
+        desenhar_cenario(ctx, cena.cenario, t, cam_pan_x=pan_x, w=WIDTH, h=HEIGHT)
+        desenhar_elementos(ctx, cena, t, "fundo", cam_pan_x=pan_x)
 
     # Imagem de apoio opcional no palco
     surf_apoio = _carregar_imagem_apoio(imagem_apoio_path)

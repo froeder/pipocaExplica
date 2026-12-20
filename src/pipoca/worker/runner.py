@@ -16,6 +16,7 @@ from pipoca.omniroute.client import OmniRouteClient, OmniRouteIndisponivel
 from pipoca.omniroute.health import OmniRouteStatus, check_omniroute_sync
 from pipoca.omniroute.scriptwriter import gerar_roteiro
 from pipoca.omniroute.diretor import dirigir_cena
+from pipoca.omniroute.fundos import gerar_fundo_seguro, resolver_modelo_fundo
 from pipoca.omniroute.svg_artist import gerar_svgs_cena, gerar_svgs_elementos_cenario
 from pipoca.worker.cleanup import limpar_intermediarios_expirados
 from pipoca.worker.producao import executar_narracao, executar_render, executar_transcricao
@@ -186,6 +187,7 @@ def executar_ilustracoes(
     versao_num = payload.get("versao")
     cena_idx = payload.get("cena_idx")
     forcar = bool(payload.get("forcar", False))
+    so_fundo = bool(payload.get("so_fundo", False))
 
     versao_row = db.obter_versao_roteiro(projeto_id, versao_num)
     if not versao_row:
@@ -196,39 +198,93 @@ def executar_ilustracoes(
     indices = [int(cena_idx)] if cena_idx is not None else list(range(len(cenas)))
     client = client_factory(settings, db)
     modelo = runtime_cfg.get("modelo_roteiro") or settings.modelo_roteiro
+    modelo_fundo = resolver_modelo_fundo(runtime_cfg, settings)
 
     tom = str(roteiro.get("tom") or "curioso")
     total = 0
+    cache_ambiente: dict[str, str] = {}
+    # Pré-carrega fundos já existentes no projeto para reuso por ambiente_id.
+    for c in cenas:
+        amb = (c.get("ambiente_id") or "").strip()
+        fi = (c.get("fundo_img") or "").strip()
+        if amb and fi:
+            cache_ambiente.setdefault(amb, fi)
+
     for idx in indices:
         if not (0 <= idx < len(cenas)):
             continue
         cena = cenas[idx]
-        # 1) Diretor de animação: um prompt dedicado só para cenário, objetos e movimento.
-        if forcar or not cena.get("direcao_ok"):
-            cena = dirigir_cena(
-                client,
-                modelo=modelo,
-                tema=projeto["tema"],
-                tom=tom,
-                cena=cena,
-                projeto_id=projeto_id,
+
+        if not so_fundo:
+            # 1) Diretor de animação: um prompt dedicado só para cenário, objetos e movimento.
+            ambiente_anterior = None
+            if idx > 0:
+                prev = cenas[idx - 1]
+                if prev.get("ambiente_id") and prev.get("prompt_fundo"):
+                    ambiente_anterior = {
+                        "ambiente_id": str(prev["ambiente_id"]),
+                        "prompt_fundo": str(prev["prompt_fundo"]),
+                    }
+            if forcar or not cena.get("direcao_ok"):
+                cena = dirigir_cena(
+                    client,
+                    modelo=modelo,
+                    tema=projeto["tema"],
+                    tom=tom,
+                    cena=cena,
+                    projeto_id=projeto_id,
+                    ambiente_anterior=ambiente_anterior,
+                )
+                cenas[idx] = cena
+                total += 1
+            # 2) SVGs exclusivos dos objetos e dos elementos de cenário desta cena.
+            total += gerar_svgs_cena(
+                client, modelo=modelo, tema=projeto["tema"], cena=cena, projeto_id=projeto_id, forcar=forcar
             )
-            cenas[idx] = cena
-            total += 1
-        # 2) SVGs exclusivos dos objetos e dos elementos de cenário desta cena.
-        total += gerar_svgs_cena(
-            client, modelo=modelo, tema=projeto["tema"], cena=cena, projeto_id=projeto_id, forcar=forcar
-        )
-        total += gerar_svgs_elementos_cenario(
-            client, modelo=modelo, tema=projeto["tema"], cena=cena, projeto_id=projeto_id, forcar=forcar
-        )
-        avisos = [a for a in (cena.get("avisos_visuais") or []) if a.startswith("Diretor")]
-        sem_svg = [o.get("label") or o.get("tipo") for o in (cena.get("objetos") or []) if not o.get("svg")]
-        if sem_svg:
-            avisos.append("Sem desenho próprio (vai usar ícone do catálogo): " + ", ".join(map(str, sem_svg)))
-        el_sem_svg = sum(1 for e in (cena.get("elementos_cenario") or []) if not e.get("svg"))
-        if el_sem_svg:
-            avisos.append(f"{el_sem_svg} elemento(s) de cenário sem desenho (não vão aparecer).")
+            total += gerar_svgs_elementos_cenario(
+                client, modelo=modelo, tema=projeto["tema"], cena=cena, projeto_id=projeto_id, forcar=forcar
+            )
+
+        # 3) Fundo gerado por imagem (não trava o job se falhar; OmniRoute offline propaga).
+        precisa_fundo = forcar or so_fundo or not (cena.get("fundo_img") or "").strip()
+        aviso_fundo = None
+        if precisa_fundo:
+            rel, aviso_fundo = gerar_fundo_seguro(
+                client,
+                settings,
+                cena,
+                projeto_id=projeto_id,
+                modelo=modelo_fundo,
+                forcar=forcar or so_fundo,
+                cache_ambiente=cache_ambiente,
+            )
+            cena["fundo_img"] = rel
+            if rel:
+                total += 1
+        elif cena.get("ambiente_id") and cena.get("fundo_img"):
+            cache_ambiente.setdefault(str(cena["ambiente_id"]), str(cena["fundo_img"]))
+
+        avisos = [
+            a
+            for a in (cena.get("avisos_visuais") or [])
+            if a.startswith("Diretor") or a.startswith("Fundo")
+        ]
+        if not so_fundo:
+            avisos = [a for a in avisos if a.startswith("Diretor")]
+            sem_svg = [o.get("label") or o.get("tipo") for o in (cena.get("objetos") or []) if not o.get("svg")]
+            if sem_svg:
+                avisos.append("Sem desenho próprio (vai usar ícone do catálogo): " + ", ".join(map(str, sem_svg)))
+            el_sem_svg = sum(1 for e in (cena.get("elementos_cenario") or []) if not e.get("svg"))
+            if el_sem_svg:
+                avisos.append(f"{el_sem_svg} elemento(s) de cenário sem desenho (não vão aparecer).")
+        if aviso_fundo:
+            avisos = [a for a in avisos if not a.startswith("Fundo")]
+            avisos.append(aviso_fundo)
+        elif not precisa_fundo:
+            # Mantém avisos de Fundo anteriores se não tentamos gerar de novo.
+            avisos.extend(
+                a for a in (cena.get("avisos_visuais") or []) if a.startswith("Fundo") and a not in avisos
+            )
         cena["avisos_visuais"] = avisos
         # Salva a cada cena: se o OmniRoute cair no meio, o que já foi feito não se perde.
         db.atualizar_conteudo_versao_roteiro(int(versao_row["id"]), roteiro)

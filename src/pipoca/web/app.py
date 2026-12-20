@@ -88,14 +88,26 @@ def aplicar_edicoes(roteiro: dict[str, Any], form: dict[str, Any]) -> dict[str, 
         if campo in form:
             novo[campo] = str(form[campo]).strip()
     for i, cena in enumerate(novo.get("cenas", [])):
-        for campo in ("titulo_topo", "subtitulo_topo", "narracao", "prompt_visual", "prompt_animacao", "cenario", "expressao"):
+        for campo in (
+            "titulo_topo",
+            "subtitulo_topo",
+            "narracao",
+            "prompt_visual",
+            "prompt_animacao",
+            "prompt_fundo",
+            "cenario",
+            "expressao",
+        ):
             chave = f"cena_{i}_{campo}"
             if chave in form:
                 valor = str(form[chave]).strip()
                 # Mudou o que a cena mostra: o Diretor de animação precisa refazer esta cena.
                 if campo in ("prompt_visual", "prompt_animacao") and valor != (cena.get(campo) or ""):
                     cena["direcao_ok"] = False
-                cena[campo] = valor
+                # Mudou o ambiente: o PNG de fundo desta cena deixa de valer.
+                if campo == "prompt_fundo" and valor != (cena.get("prompt_fundo") or ""):
+                    cena["fundo_img"] = None
+                cena[campo] = valor or None if campo == "prompt_fundo" else valor
         chave = f"cena_{i}_duracao_segundos"
         if chave in form:
             cena["duracao_segundos"] = float(str(form[chave]).replace(",", "."))
@@ -403,6 +415,32 @@ def create_app(
             db.enfileirar_ilustracoes(projeto_id, versao=versao, cena_idx=cena_idx, forcar=True)
         return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
 
+    @app.post("/projetos/{projeto_id}/cenas/{cena_idx}/fundo/gerar")
+    async def cena_fundo_gerar(
+        projeto_id: int, cena_idx: int, versao: int | None = Form(None)
+    ) -> RedirectResponse:
+        if db.obter_projeto(projeto_id):
+            db.enfileirar_ilustracoes(
+                projeto_id, versao=versao, cena_idx=cena_idx, forcar=True, so_fundo=True
+            )
+        return RedirectResponse(url=f"/projetos/{projeto_id}", status_code=303)
+
+    @app.get("/projetos/{projeto_id}/cenas/{cena_idx}/fundo")
+    async def cena_fundo_thumb(projeto_id: int, cena_idx: int, versao: int | None = None) -> Response:
+        from pipoca.omniroute.fundos import resolver_caminho_fundo
+
+        versao_row = db.obter_versao_roteiro(projeto_id, versao)
+        if not versao_row:
+            return Response(status_code=404)
+        roteiro = json.loads(versao_row["conteudo_json"])
+        cenas = roteiro.get("cenas") or []
+        if not (0 <= cena_idx < len(cenas)):
+            return Response(status_code=404)
+        abs_path = resolver_caminho_fundo(cfg.data_dir, cenas[cena_idx].get("fundo_img"))
+        if abs_path is None:
+            return Response(status_code=404)
+        return FileResponse(abs_path, media_type="image/png", filename=abs_path.name)
+
     # --- Produção (Etapa 4: voz, transcrição, sincronia e render por cena) ---
 
     def _ultimo_job(jobs: list[dict[str, Any]], tipo: str, cena_num: int | None = None) -> dict[str, Any] | None:
@@ -704,6 +742,7 @@ def create_app(
         voz_pipoca: str = Form(""),
         modelo_transcricao: str = Form(""),
         modelo_imagem: str = Form(""),
+        modelo_imagem_fundo: str = Form(""),
         trilha_padrao: str = Form("procedural"),
         render_janela_inicio: str = Form(""),
         render_janela_fim: str = Form(""),
@@ -721,6 +760,7 @@ def create_app(
                 "voz_pipoca": voz_pipoca or cfg.voz_pipoca,
                 "modelo_transcricao": modelo_transcricao or cfg.modelo_transcricao,
                 "modelo_imagem": modelo_imagem or cfg.modelo_imagem,
+                "modelo_imagem_fundo": modelo_imagem_fundo.strip(),
                 "trilha_padrao": trilha_padrao or "procedural",
                 "render_janela_inicio": render_janela_inicio.strip(),
                 "render_janela_fim": render_janela_fim.strip(),

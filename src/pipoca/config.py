@@ -65,6 +65,7 @@ class Settings:
     limpeza_dias: int
     trilha_padrao: str
     worker_poll_interval: int
+    modelo_imagem_fundo: str = ""
 
     @property
     def db_path(self) -> Path:
@@ -74,8 +75,12 @@ class Settings:
     def cache_tts_dir(self) -> Path:
         return self.data_dir / "cache_tts"
 
+    @property
+    def cache_fundos_dir(self) -> Path:
+        return self.data_dir / "cache_fundos"
+
     def ensure_data_dirs(self) -> None:
-        for sub in ("", "projetos", "cache_tts", "tmp"):
+        for sub in ("", "projetos", "cache_tts", "cache_fundos", "tmp"):
             (self.data_dir / sub).mkdir(parents=True, exist_ok=True)
 
 
@@ -115,6 +120,7 @@ def get_settings() -> Settings:
         voz_pipoca=os.environ.get("VOZ_PIPOCA", "nova"),
         modelo_transcricao=os.environ.get("MODELO_TRANSCRICAO", "whisper-1"),
         modelo_imagem=os.environ.get("MODELO_IMAGEM", "dall-e-3"),
+        modelo_imagem_fundo=os.environ.get("MODELO_IMAGEM_FUNDO", "").strip(),
         render_paralelo_raw=render_raw,
         render_paralelo=resolve_render_paralelo(render_raw),
         render_janela_inicio=os.environ.get("RENDER_JANELA_INICIO", "").strip(),
