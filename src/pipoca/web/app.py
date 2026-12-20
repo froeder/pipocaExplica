@@ -40,7 +40,7 @@ from pipoca.worker.producao import (
     video_cena_path,
     video_final_path,
 )
-from pipoca.worker.publicacao import capa_path, pacote_path, publicacao_dir
+from pipoca.worker.publicacao import capa_path, gerar_metadados_publicacao, pacote_path, publicacao_dir
 
 WEB_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = WEB_DIR / "templates"
@@ -635,6 +635,17 @@ def create_app(
     async def resultado_gerar(projeto_id: int) -> RedirectResponse:
         if db.obter_projeto(projeto_id):
             db.enfileirar_publicacao(projeto_id)
+        return RedirectResponse(url=f"/projetos/{projeto_id}/resultado", status_code=303)
+
+    @app.post("/projetos/{projeto_id}/resultado/sugerir")
+    async def resultado_sugerir(projeto_id: int) -> RedirectResponse:
+        if db.obter_projeto(projeto_id):
+            try:
+                await asyncio.to_thread(
+                    gerar_metadados_publicacao, db, cfg, projeto_id, db.obter_configuracoes(cfg), app.state.client_factory
+                )
+            except OmniRouteIndisponivel:
+                pass
         return RedirectResponse(url=f"/projetos/{projeto_id}/resultado", status_code=303)
 
     @app.post("/projetos/{projeto_id}/resultado/capas")

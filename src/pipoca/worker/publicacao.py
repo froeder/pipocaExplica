@@ -223,7 +223,16 @@ def executar_capa(
     runtime_cfg: dict[str, str],
     client_factory: Callable[[Settings, Database], OmniRouteClient],
 ) -> None:
-    projeto_id = int(job["projeto_id"])
+    gerar_metadados_publicacao(db, settings, int(job["projeto_id"]), runtime_cfg, client_factory)
+
+
+def gerar_metadados_publicacao(
+    db: Database,
+    settings: Settings,
+    projeto_id: int,
+    runtime_cfg: dict[str, str],
+    client_factory: Callable[[Settings, Database], OmniRouteClient],
+) -> None:
     projeto = db.obter_projeto(projeto_id)
     if not projeto:
         raise RuntimeError(f"Projeto #{projeto_id} não encontrado.")
@@ -289,7 +298,16 @@ def executar_publicacao(
     runtime_cfg: dict[str, str],
     client_factory: Callable[[Settings, Database], OmniRouteClient],
 ) -> None:
-    projeto_id = int(job["projeto_id"])
+    gerar_metadados_publicacao(db, settings, int(job["projeto_id"]), runtime_cfg, client_factory)
+
+
+def gerar_metadados_publicacao(
+    db: Database,
+    settings: Settings,
+    projeto_id: int,
+    runtime_cfg: dict[str, str],
+    client_factory: Callable[[Settings, Database], OmniRouteClient],
+) -> None:
     projeto = db.obter_projeto(projeto_id)
     if not projeto:
         raise RuntimeError(f"Projeto #{projeto_id} não encontrado.")
