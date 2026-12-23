@@ -185,8 +185,10 @@ def gerar_imagem_apoio_cena(
 ) -> Path | None:
     """Gera uma ilustração de apoio para o palco da cena via /v1/images/generations."""
     prompt = (
-        f"Ilustração educativa colorida e limpa representando: {descricao}. "
-        "Estilo vetorial moderno com alto contraste, sem texto, sem logos e sem personagens protegidos por direitos autorais."
+        f"Ilustração educativa limpa representando: {descricao}. "
+        "Estilo flat vetorial minimalista: um único objeto central grande, poucas cores, "
+        "fundo liso de cor única, sem detalhes miúdos, sem texto, sem logos e sem personagens "
+        "protegidos por direitos autorais."
     )
     try:
         imagens = client.gerar_imagens(

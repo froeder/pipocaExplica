@@ -226,11 +226,62 @@ def _carregar_fundo_img(path: Path | str | None) -> cairo.ImageSurface | None:
     if not p.is_file():
         return None
     try:
-        surf = cairo.ImageSurface.create_from_png(str(p))
-        _FUNDO_IMG_CACHE[chave] = surf
-        return surf
+        surf = _acalmar_fundo(p)
     except Exception:
+        surf = None
+    if surf is None:
+        try:
+            surf = cairo.ImageSurface.create_from_png(str(p))
+        except Exception:
+            return None
+    _FUNDO_IMG_CACHE[chave] = surf
+    return surf
+
+
+# "Menos é mais": o fundo gerado é só ambientação. Desfocar, dessaturar e escurecer
+# faz a Pipoca, os objetos e o texto saltarem à frente (efeito de profundidade de campo).
+FUNDO_DESFOQUE_PX = float(os.environ.get("PIPOCA_FUNDO_DESFOQUE", "6"))
+FUNDO_SATURACAO = float(os.environ.get("PIPOCA_FUNDO_SATURACAO", "0.65"))
+FUNDO_BRILHO = float(os.environ.get("PIPOCA_FUNDO_BRILHO", "0.62"))
+FUNDO_CONTRASTE = 0.85
+
+
+def _acalmar_fundo(path: Path) -> cairo.ImageSurface | None:
+    """Abre o PNG de fundo e aplica desfoque + dessaturação + escurecimento leves.
+
+    Feito uma vez por caminho (o resultado fica no cache), então vale também para
+    fundos que já estavam gerados antes desta mudança.
+    """
+    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+
+    img = Image.open(path).convert("RGB")
+    if FUNDO_DESFOQUE_PX > 0:
+        # Desfoque em 1/4 do tamanho: bem mais barato e o resultado é o mesmo
+        w, h = img.size
+        peq = img.resize((max(1, w // 4), max(1, h // 4)), Image.Resampling.BILINEAR)
+        peq = peq.filter(ImageFilter.GaussianBlur(FUNDO_DESFOQUE_PX / 4.0))
+        img = peq.resize((w, h), Image.Resampling.BICUBIC)
+    img = ImageEnhance.Color(img).enhance(FUNDO_SATURACAO)
+    img = ImageEnhance.Contrast(img).enhance(FUNDO_CONTRASTE)
+    img = ImageEnhance.Brightness(img).enhance(FUNDO_BRILHO)
+
+    # Escurece um pouco mais o palco (y 450..1150), onde ficam os objetos e a legenda
+    w, h = img.size
+    mascara = Image.new("L", (w, h), 0)
+    md = ImageDraw.Draw(mascara)
+    y0, y1 = int(h * 430 / 1920), int(h * 1170 / 1920)
+    md.rectangle((0, y0, w, y1), fill=70)
+    mascara = mascara.filter(ImageFilter.GaussianBlur(max(1, h // 24)))
+    img = Image.composite(Image.new("RGB", (w, h), (6, 8, 16)), img, mascara)
+
+    r, g, b = img.split()
+    a = Image.new("L", (w, h), 255)
+    canais = (b, g, r, a) if sys.byteorder == "little" else (a, r, g, b)
+    dados = bytearray(Image.merge("RGBA", canais).tobytes())
+    stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_ARGB32, w)
+    if stride != w * 4:
         return None
+    return cairo.ImageSurface.create_for_data(dados, cairo.FORMAT_ARGB32, w, h, stride)
 
 
 def _desenhar_fundo_img(
@@ -338,8 +389,8 @@ def desenhar_quadro_cena(
     if surf_fundo is not None:
         # Fundo gerado por imagem no lugar do cenário procedural; partículas leves por cima.
         _desenhar_fundo_img(ctx, surf_fundo, t, dur, pan_x)
-        desenhar_particulas_cenario(ctx, cena.cenario, t, w=WIDTH, h=HEIGHT, alpha_escala=0.45)
-        # A imagem já cobre a camada "fundo"; mantém só meio/frente.
+        desenhar_particulas_cenario(ctx, cena.cenario, t, w=WIDTH, h=HEIGHT, alpha_escala=0.2)
+        # A imagem já cobre as camadas "fundo" e "meio"; mantém só a "frente".
     else:
         desenhar_cenario(ctx, cena.cenario, t, cam_pan_x=pan_x, w=WIDTH, h=HEIGHT)
         desenhar_elementos(ctx, cena, t, "fundo", cam_pan_x=pan_x)
@@ -349,7 +400,8 @@ def desenhar_quadro_cena(
     if surf_apoio is not None:
         _desenhar_imagem_apoio(ctx, surf_apoio, t)
 
-    desenhar_elementos(ctx, cena, t, "meio", cam_pan_x=pan_x)
+    if surf_fundo is None:
+        desenhar_elementos(ctx, cena, t, "meio", cam_pan_x=pan_x)
 
     # Figurantes genéricos no palco
     for fig in cena.figurantes:

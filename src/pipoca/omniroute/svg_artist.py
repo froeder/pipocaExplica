@@ -1,4 +1,4 @@
-﻿"""Gerador dedicado de ilustrações SVG vetoriais por cena via OmniRoute."""
+"""Gerador dedicado de ilustrações SVG vetoriais por cena via OmniRoute."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ REGRAS DE DESENHO (obrigatórias):
 - Desenhe o objeto centralizado ocupando bem a área útil de x=20..180 e y=20..180.
 - Estilo cartoon/vetorial vibrante que combine com a mascote Pipoca:
   * Contorno escuro `#0B0D12` (`stroke="#0B0D12" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"`).
-  * Use de 14 a 35 formas bem compostas, com contorno escuro, tons em camadas (cor base + versão mais escura + brilho), sombra projetada, brilhos especulares e detalhes finos (`<path>`, `<circle>`, `<ellipse>`, `<rect>`, `<polygon>`, `<polyline>`, `<line>`, `<g>`) com camadas de sombra e brilho (`fill="#FFFFFF" fill-opacity="0.28"`).
+  * Silhueta forte e reconhecível de longe (o vídeo é visto no celular): de 8 a 18 formas GRANDES, no máximo 3 ou 4 cores, cor base + uma sombra + um brilho (`fill="#FFFFFF" fill-opacity="0.28"`). Sem detalhes miúdos, sem texturas, sem linhas finas soltas (`<path>`, `<circle>`, `<ellipse>`, `<rect>`, `<polygon>`, `<polyline>`, `<line>`, `<g>`).
   * Cores sólidas em hexadecimal (`#RRGGBB`), respeitando a cor principal sugerida quando houver.
 - PROIBIDO: `<text>`, `<style>`, `<defs>`, `<linearGradient>`, `<radialGradient>`, `url(...)`, `<filter>`, `<image>`, `<script>`, logos de marcas ou personagens protegidos por direito autoral.
 - Responda APENAS com um JSON válido no formato:
@@ -41,12 +41,12 @@ def _extrair_json_obj(texto: str) -> dict[str, Any]:
 
 
 _SYSTEM_PROMPT_CENARIO = """Você é o ilustrador de CENÁRIOS (SVG) do canal "Pipoca Explica".
-Desenhe elementos decorativos que enriquecem o fundo de uma cena de vídeo vertical 9:16 (ex.: estante com livros, janela com cortina, árvore, montanhas, nuvens, luminária, planta, mesa de laboratório).
+Desenhe elementos decorativos SIMPLES que situam o fundo de uma cena de vídeo vertical 9:16 (ex.: estante com livros, janela com cortina, árvore, montanhas, nuvens, luminária, planta, mesa de laboratório).
 
 REGRAS DE DESENHO (obrigatórias):
 - Cada elemento é um `<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">...</svg>` com FUNDO TRANSPARENTE (nada de retângulo cobrindo a área toda).
 - Desenhe o elemento centralizado, ocupando bem a área x=20..380, y=20..380.
-- Estilo cartoon vetorial combinando com a mascote Pipoca, com 25 a 60 formas, gradientes, profundidade em camadas (fundo/meio/frente), detalhes (texturas simples, frisos, folhas, tijolos, reflexos) e camadas de sombra (`fill="#000000" fill-opacity="0.18"`) e brilho (`fill="#FFFFFF" fill-opacity="0.22"`).
+- Estilo flat vetorial combinando com a mascote Pipoca: de 6 a 20 formas grandes, silhueta simples, no máximo 3 cores, sem texturas nem detalhes miúdos; no máximo uma camada de sombra (`fill="#000000" fill-opacity="0.18"`).
 - Camada "fundo": cores mais escuras/dessaturadas e contorno fino (`stroke-width="2"`) para não brigar com o primeiro plano.
 - Camadas "meio" e "frente": contorno `#0B0D12` com `stroke-width="4"`, `stroke-linecap="round"`, `stroke-linejoin="round"`.
 - Cores sólidas em hexadecimal (`#RRGGBB`) coerentes com a paleta e a iluminação da cena.
@@ -135,7 +135,7 @@ def gerar_svgs_cena(
 
     user_prompt = (
         _contexto_cena(tema, cena)
-        + "Desenhe um SVG vetorial detalhado e expressivo para CADA objeto desta lista:\n"
+        + "Desenhe um SVG vetorial limpo e bem legível para CADA objeto desta lista:\n"
         + f"{json.dumps(alvos, ensure_ascii=False, indent=2)}\n\n"
         + "Retorne apenas o JSON com a chave `objetos` contendo `indice` e `svg`."
     )

@@ -23,8 +23,8 @@ from pipoca.schema.roteiro import Cena
 logger = logging.getLogger("pipoca.diretor")
 
 MAX_CORRECOES = 2
-MIN_OBJETOS = 3
-MIN_ELEMENTOS = 3
+MIN_OBJETOS = 2
+MIN_ELEMENTOS = 1
 
 # Faixa vertical segura dos objetos, em fração do palco (y 450..950 px):
 # acima disso o objeto invade o título/subtítulo do topo.
@@ -38,7 +38,8 @@ def _lista(tipo: Any) -> str:
 
 def montar_prompt_sistema() -> str:
     return f"""Você é o DIRETOR DE ANIMAÇÃO do canal "Pipoca Explica" (Shorts verticais 1080x1920, mascote Pipoca: telinha amarela quadrada sem antena com rosto ciano, conforme assets/pipoca/pipocaOficial.png).
-Você recebe UMA cena já roteirizada e cuida SÓ do visual: cenário rico, objetos e movimento. Não mude a narração.
+Você recebe UMA cena já roteirizada e cuida SÓ do visual: cenário, objetos e movimento. Não mude a narração.
+PRINCÍPIO: MENOS É MAIS. O vídeo é visto no celular; cada cena deve ter UM foco claro. Prefira poucos elementos grandes e legíveis a muitos pequenos.
 
 LAYOUT DO QUADRO (não ocupe as áreas de texto com objetos):
 - Topo (y 150–450 px): título e subtítulo. Só elementos de cenário de FUNDO podem ficar atrás.
@@ -49,22 +50,22 @@ LAYOUT DO QUADRO (não ocupe as áreas de texto com objetos):
 O QUE ENTREGAR:
 1. "prompt_animacao": direção detalhada da cena (80 a 200 palavras, PT-BR): ambiente, hora do dia, iluminação, paleta, o que está no fundo, no meio e na frente, como cada objeto entra e se move e o que a Pipoca faz em cada momento da fala.
 2. "cenario": o cenário base mais adequado, um de [{_lista(sch.CenarioTipo)}].
-3. "elementos_cenario": de {MIN_ELEMENTOS} a 8 elementos que deixam o ambiente rico e específico do tema (ex.: estante de livros, janela com lua, vulcão ao longe, plantas, mesa com tubos de ensaio, nuvens).
+3. "elementos_cenario": de {MIN_ELEMENTOS} a 3 elementos simples que situam o ambiente (só o essencial) (ex.: estante de livros, janela com lua, vulcão ao longe, plantas, mesa com tubos de ensaio, nuvens).
    Cada um: {{"descricao_visual": 1 frase concreta com forma, detalhes e cores, "camada": "fundo"|"meio"|"frente", "x": 0-1, "y": 0-1, "escala": 0.3-4, "animacao": um de [{_lista(sch.AnimacaoElemento)}], "opacidade": 0.15-1, "espelhar": bool}}.
    - "fundo": grandes e mais escuros, longe (escala 1.5–4, opacidade 0.5–0.9), podem ficar atrás do topo.
    - "meio": dão contexto nas laterais do palco e atrás da Pipoca (escala 0.8–2).
    - "frente": no máximo 2, nos cantos de baixo (x < 0.18 ou x > 0.82, y > 0.85), para dar profundidade.
-4. "objetos": de {MIN_OBJETOS} a 6 objetos que ILUSTRAM a fala, espalhados pelo palco sem se sobrepor.
+4. "objetos": de {MIN_OBJETOS} a 4 objetos que ILUSTRAM a fala, espalhados pelo palco sem se sobrepor (de preferência no máximo 3 visíveis ao mesmo tempo).
    Cada um: {{"tipo": item mais próximo do catálogo (só fallback) [{_lista(sch.ObjetoTipo)}], "label": str curto, "descricao_visual": 1 frase concreta para o SVG, "palavra_gatilho": a palavra EXATA da narração em que ele aparece, "inicio": segundos (estimativa), "x": 0.05-0.95, "y": {OBJ_Y_MIN}-{OBJ_Y_MAX}, "escala": 0.5-1.6, "animacao": um de [{_lista(sch.AnimacaoObjeto)}], "cor": null ou "#RRGGBB"}}.
    Os objetos entram em momentos diferentes, acompanhando a fala (algo novo a cada 1,5–3 s).
 5. "acoes_pipoca": 2 a 4 ações [{{"tipo": um de [{_lista(sch.AcaoPipocaTipo)}], "inicio": s, "duracao": s, "objeto": null ou tipo do catálogo, "expressao": null ou um de [{_lista(sch.Expressao)}]}}], apontando para os objetos quando eles aparecem.
 6. "planos": 1 a 3 planos de câmera [{{"tipo": um de [{_lista(sch.PlanoTipo)}], "inicio": s, "duracao": s, "alvo_x": 0-1, "alvo_y": 0-1}}].
 7. "expressao": expressão base da Pipoca, um de [{_lista(sch.Expressao)}].
 8. "ambiente_id": slug curto em minúsculas com underscore (ex.: "quarto_noite", "servidor_casa", "laboratorio"). Cenas consecutivas no MESMO lugar devem repetir exatamente o mesmo ambiente_id, para reaproveitar a imagem de fundo. Se o usuário informar o "ambiente_anterior" e a cena continuar no mesmo lugar, reuse o id dele.
-9. "prompt_fundo": descrição SÓ do ambiente (40 a 80 palavras, PT-BR): lugar, hora do dia, luz, cores, formas grandes ao fundo. NÃO mencione a Pipoca, personagens, pessoas, objetos da explicação nem texto. Se reutilizar o ambiente_id anterior, repita o prompt_fundo anterior.
+9. "prompt_fundo": descrição SÓ do ambiente (40 a 80 palavras, PT-BR): lugar, hora do dia, luz, cores e no máximo 3 formas grandes e simples ao fundo, sem detalhes miúdos. NÃO mencione a Pipoca, personagens, pessoas, objetos da explicação nem texto. Se reutilizar o ambiente_id anterior, repita o prompt_fundo anterior.
 
 REGRAS: sem texto dentro dos desenhos, sem marcas, logos, personagens protegidos ou pessoas reais, sem violência gráfica. Todos os tempos dentro da duração da cena.
-10. "prompt_apoio": (opcional) descrição de 20 a 40 palavras (PT-BR) de UMA ilustração de apoio rica e detalhada que ilustra o conceito da cena (diagrama visual, objeto central, metáfora). Sem texto, sem personagens.
+10. "prompt_apoio": (opcional) descrição de 20 a 40 palavras (PT-BR) de UMA ilustração de apoio simples, com um único objeto ou metáfora central bem legível, que ilustra o conceito da cena. Sem texto, sem personagens.
 
 Responda APENAS com um objeto JSON válido (sem markdown) com as chaves: prompt_animacao, cenario, elementos_cenario, objetos, acoes_pipoca, planos, expressao, ambiente_id, prompt_fundo, prompt_apoio."""
 

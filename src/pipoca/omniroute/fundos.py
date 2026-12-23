@@ -21,14 +21,14 @@ HEIGHT = 1920
 TAMANHO_PEDIDO = "1024x1792"
 
 SUFIXO_ESTILO = (
-    "Ilustração de fundo para vídeo vertical 9:16, estilo ilustração digital rica "
-    "(inspiração Kurzgesagt / editorial 2D): camadas de profundidade bem definidas, "
-    "formas grandes no fundo e detalhes médios nas laterais (arquitetura, vegetação, "
-    "móveis, luzes, atmosfera), gradientes suaves de cor, contraste cinematográfico, "
-    "paleta escura e atmosférica (azul-noite, teal, roxo) com um ponto de luz quente, "
-    "névoa leve ou partículas de luz no ar. O centro e a faixa inferior ficam mais "
-    "abertos e calmos (área do palco e do chão da mascote). Sem pessoas, sem personagens, "
-    "sem robôs, sem texto, sem letras, sem logos, sem marcas d'água."
+    "Ilustração de fundo para vídeo vertical 9:16, estilo flat 2D minimalista "
+    "(inspiração Kurzgesagt): POUCAS formas grandes e simples, grandes áreas de cor lisa, "
+    "gradientes suaves, quase sem textura e SEM detalhes miúdos (nada de fios, painéis, "
+    "telas, engrenagens, letreiros ou objetos pequenos). No máximo 3 ou 4 silhuetas "
+    "grandes nas bordas, em tons escuros e dessaturados. Paleta escura e calma "
+    "(azul-noite, teal ou roxo) com um único ponto de luz suave. Todo o centro e a metade "
+    "inferior ficam praticamente vazios e lisos, como um palco limpo. Sem pessoas, sem "
+    "personagens, sem robôs, sem texto, sem letras, sem logos, sem marcas d'água."
 )
 
 

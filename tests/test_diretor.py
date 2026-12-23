@@ -82,7 +82,7 @@ def test_dirigir_cena_pede_correcao_quando_cena_fica_pobre() -> None:
     fake = _FakeClient([json.dumps(pobre), json.dumps(direcao_boa())])
     nova = dirigir_cena(fake, modelo="m", tema="Vulcões", tom="curioso", cena=cena_base())
     assert len(fake.chamadas) == 2
-    assert "pelo menos 3" in fake.chamadas[1]["mensagens"][-1]["content"]
+    assert "pelo menos 2" in fake.chamadas[1]["mensagens"][-1]["content"]
     assert len(nova["objetos"]) == 3 and not nova.get("avisos_visuais")
 
 
